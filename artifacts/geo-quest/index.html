@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoQuest — World Geography Game</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#0a0e1a;--surface:#111827;--surface2:#1a2235;
+    --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.15);
+    --accent:#4ade80;--accent2:#22d3ee;--gold:#fbbf24;--red:#f87171;
+    --text:#f1f5f9;--muted:#94a3b8;--dim:#475569;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;overflow:hidden;}
+  h1,h2,h3{font-family:'Syne',sans-serif;}
+  .screen{display:none;}
+  .screen.active{display:flex;flex-direction:column;}
+  #home{
+    min-height:100vh;
+    background:radial-gradient(ellipse at 20% 50%,#0f2027 0%,#0a0e1a 60%),radial-gradient(ellipse at 80% 20%,#1a3a2a 0%,transparent 50%);
+    align-items:center;justify-content:center;padding:2rem;
+  }
+  .home-inner{max-width:900px;width:100%;text-align:center;}
+  .logo{font-family:'Syne',sans-serif;font-size:3.5rem;font-weight:800;letter-spacing:-2px;}
+  .logo span{color:var(--accent);}
+  .tagline{color:var(--muted);font-size:1.1rem;margin:0.5rem 0 3rem;}
+  .modes-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:2rem;}
+  @media(max-width:700px){.modes-grid{grid-template-columns:1fr 1fr;}}
+  .mode-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:1.5rem 1rem;cursor:pointer;transition:all 0.2s;position:relative;text-align:left;}
+  .mode-card:hover{border-color:var(--accent);transform:translateY(-2px);}
+  .mode-card .icon{font-size:2rem;margin-bottom:0.75rem;display:block;}
+  .mode-card h3{font-size:1rem;font-weight:700;margin-bottom:0.25rem;}
+  .mode-card p{font-size:0.8rem;color:var(--muted);line-height:1.4;}
+  .mode-card .badge{position:absolute;top:10px;right:10px;font-size:0.65rem;padding:2px 8px;border-radius:20px;background:rgba(74,222,128,0.15);color:var(--accent);}
+  #game{flex-direction:row;height:100vh;overflow:hidden;}
+  .sidebar{width:320px;min-width:280px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;height:100vh;overflow-y:auto;}
+  .sidebar-header{padding:1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:0.75rem;flex-shrink:0;}
+  .back-btn{background:none;border:1px solid var(--border2);color:var(--muted);border-radius:8px;padding:0.35rem 0.75rem;cursor:pointer;font-size:0.8rem;font-family:'DM Sans',sans-serif;transition:all 0.15s;}
+  .back-btn:hover{color:var(--text);border-color:var(--text);}
+  .mode-title{font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;}
+  .mode-emoji{font-size:1.4rem;}
+  .sidebar-body{padding:1.25rem;flex:1;}
+  .instruction-box{background:var(--surface2);border-radius:12px;padding:1rem;font-size:0.85rem;color:var(--muted);line-height:1.6;margin-bottom:1rem;}
+  .game-panel{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+  .map-area{flex:1;position:relative;overflow:hidden;background:#060c18;}
+  #map-svg{width:100%;height:100%;display:block;cursor:grab;}
+  #map-svg.panning{cursor:grabbing;}
+
+  .c-path{fill:#1e3a5f;stroke:#0a1929;stroke-width:0.4;cursor:pointer;}
+  .c-path:hover{fill:#2d5a9e;}
+  .c-path.highlighted{fill:#a78bfa!important;}
+  .c-path.selected{fill:var(--gold)!important;}
+  .c-path.correct{fill:var(--accent)!important;}
+  .c-path.wrong{fill:var(--red)!important;}
+  .c-path.target{fill:#ec4899!important;}
+  .c-path.hint{fill:var(--gold)!important;}
+  .c-path.on-route{fill:var(--accent)!important;stroke:#16a34a;stroke-width:1;}
+  .c-path.off-route{fill:var(--red)!important;}
+
+  .map-tooltip{position:absolute;background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:0.75rem 1rem;pointer-events:none;font-size:0.85rem;z-index:100;display:none;max-width:210px;}
+  .tt-flag-row{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+  .tt-flag-img{width:28px;height:18px;object-fit:cover;border-radius:2px;}
+  .tt-name{font-weight:700;font-size:1rem;}
+  .tt-cap{color:var(--muted);font-size:0.8rem;margin-top:2px;}
+
+  .answer-input-wrap{margin-bottom:1rem;position:relative;}
+  .answer-input{width:100%;background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-radius:10px;padding:0.75rem 1rem;font-size:0.95rem;font-family:'DM Sans',sans-serif;outline:none;}
+  .answer-input:focus{border-color:var(--accent);}
+  .suggestions{background:var(--surface);border:1px solid var(--border2);border-radius:10px;margin-top:4px;overflow:hidden;display:none;position:absolute;width:100%;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,0.4);}
+  .suggestion-item{padding:0.55rem 1rem;cursor:pointer;font-size:0.9rem;display:flex;align-items:center;gap:0.5rem;}
+  .suggestion-item:hover{background:var(--surface2);}
+  .sugg-flag{width:22px;height:14px;object-fit:cover;border-radius:2px;flex-shrink:0;}
+  .submit-btn{width:100%;background:var(--accent);color:#0a2010;border:none;border-radius:10px;padding:0.75rem;font-size:1rem;font-family:'Syne',sans-serif;font-weight:700;cursor:pointer;transition:all 0.15s;margin-bottom:0.75rem;}
+  .submit-btn:hover{background:#86efac;}
+  .submit-btn:disabled{background:var(--dim);color:var(--muted);cursor:not-allowed;}
+  .feedback-box{border-radius:10px;padding:0.75rem 1rem;font-size:0.9rem;margin-bottom:0.75rem;display:none;line-height:1.5;}
+  .feedback-box.success{background:rgba(74,222,128,0.1);border:1px solid rgba(74,222,128,0.3);color:var(--accent);}
+  .feedback-box.error{background:rgba(248,113,113,0.1);border:1px solid rgba(248,113,113,0.3);color:var(--red);}
+  .feedback-box.info{background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.3);color:var(--accent2);}
+  .stats-row{display:flex;gap:0.5rem;margin-bottom:1rem;}
+  .stat-chip{flex:1;background:var(--surface2);border-radius:8px;padding:0.5rem 0.25rem;text-align:center;}
+  .stat-chip .val{font-family:'Syne',sans-serif;font-size:1.3rem;font-weight:700;}
+  .stat-chip .lbl{font-size:0.7rem;color:var(--muted);}
+  .progress-bar{background:var(--surface2);border-radius:10px;height:6px;overflow:hidden;margin-bottom:1rem;}
+  .progress-fill{height:100%;background:var(--accent);border-radius:10px;transition:width 0.3s;}
+
+  .flag-display{background:var(--surface2);border-radius:12px;padding:1.5rem;text-align:center;margin-bottom:1rem;min-height:140px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:0.5rem;}
+  .flag-img-main{width:200px;max-height:120px;object-fit:contain;border-radius:4px;box-shadow:0 4px 20px rgba(0,0,0,0.6);}
+  .flag-emoji-fallback{font-size:5rem;line-height:1.1;}
+  .flag-img-sm{width:24px;height:16px;object-fit:cover;border-radius:2px;vertical-align:middle;}
+
+  .pop-display{background:var(--surface2);border-radius:12px;padding:1.5rem;text-align:center;margin-bottom:1rem;}
+  .pop-number{font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;color:var(--accent2);}
+  .pop-label{color:var(--muted);font-size:0.85rem;}
+  .hc-legend{display:flex;align-items:center;gap:0.5rem;margin-bottom:1rem;font-size:0.8rem;}
+  .hc-bar{flex:1;height:12px;border-radius:6px;background:linear-gradient(to right,#3b82f6,#60a5fa,#fbbf24,#f97316,#ef4444);}
+
+  .route-endpoints{display:flex;align-items:center;gap:0.5rem;margin-bottom:0.75rem;}
+  .route-country{flex:1;background:var(--surface2);border-radius:10px;padding:0.65rem;text-align:center;font-weight:500;font-size:0.85rem;display:flex;align-items:center;justify-content:center;gap:0.4rem;}
+  .route-arrow{color:var(--muted);font-size:1.2rem;}
+  .named-countries{display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto;margin-bottom:0.75rem;}
+  .named-chip{background:var(--surface2);border-radius:8px;padding:0.4rem 0.75rem;font-size:0.85rem;display:flex;align-items:center;justify-content:space-between;border-left:3px solid transparent;}
+  .named-chip.on-route{border-left-color:var(--accent);}
+  .named-chip.off-route{border-left-color:var(--red);opacity:0.8;}
+  .chip-status{font-size:0.75rem;padding:2px 6px;border-radius:6px;font-weight:600;white-space:nowrap;}
+  .chip-status.yes{background:rgba(74,222,128,0.15);color:var(--accent);}
+  .chip-status.no{background:rgba(248,113,113,0.15);color:var(--red);}
+  .route-tip{font-size:0.78rem;color:var(--muted);margin-bottom:0.75rem;padding:0.4rem 0.75rem;background:var(--surface2);border-radius:8px;}
+
+  .wordle-grid{display:flex;flex-direction:column;gap:5px;margin-bottom:1rem;}
+  .wordle-row{display:flex;gap:5px;flex-wrap:wrap;}
+  .wordle-cell{width:36px;height:36px;border:2px solid var(--border2);border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;text-transform:uppercase;}
+  .wordle-cell.correct-pos{background:#16a34a;border-color:#16a34a;color:#fff;}
+  .wordle-cell.wrong-pos{background:#d97706;border-color:#d97706;color:#fff;}
+  .wordle-cell.absent{background:#374151;border-color:#374151;color:#9ca3af;}
+  .wordle-cell.current{border-color:var(--accent);}
+  .wordle-keyboard{margin-top:0.5rem;}
+  .kb-row{display:flex;gap:4px;margin-bottom:4px;justify-content:center;flex-wrap:wrap;}
+  .kb-key{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:0.4rem 0.5rem;font-size:0.75rem;font-family:'DM Sans',sans-serif;cursor:pointer;transition:all 0.15s;min-width:28px;text-align:center;}
+  .kb-key:hover{background:var(--border2);}
+  .kb-key.c-correct{background:#16a34a;color:#fff;border-color:#16a34a;}
+  .kb-key.c-present{background:#d97706;color:#fff;border-color:#d97706;}
+  .kb-key.c-absent{background:#374151;color:#6b7280;border-color:#374151;}
+
+  .new-game-btn{width:100%;background:var(--surface2);color:var(--text);border:1px solid var(--border2);border-radius:10px;padding:0.65rem;font-size:0.9rem;font-family:'DM Sans',sans-serif;cursor:pointer;transition:all 0.15s;margin-top:0.5rem;}
+  .new-game-btn:hover{border-color:var(--accent2);color:var(--accent2);}
+  .result-overlay{position:absolute;inset:0;background:rgba(0,0,0,0.7);display:none;align-items:center;justify-content:center;z-index:50;backdrop-filter:blur(4px);}
+  .result-card{background:var(--surface);border:1px solid var(--border2);border-radius:20px;padding:2rem;max-width:360px;text-align:center;}
+  .result-icon{font-size:3rem;margin-bottom:1rem;}
+  .result-title{font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;margin-bottom:0.5rem;}
+  .result-sub{color:var(--muted);font-size:0.9rem;margin-bottom:1.5rem;}
+  .result-play-btn{background:var(--accent);color:#0a2010;border:none;border-radius:12px;padding:0.75rem 2rem;font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;cursor:pointer;margin-right:0.5rem;}
+  .result-home-btn{background:none;color:var(--muted);border:1px solid var(--border2);border-radius:12px;padding:0.75rem 2rem;font-family:'DM Sans',sans-serif;font-size:1rem;cursor:pointer;}
+  .zoom-controls{position:absolute;bottom:1rem;right:1rem;display:flex;flex-direction:column;gap:4px;z-index:10;}
+  .zoom-btn{background:var(--surface);border:1px solid var(--border2);color:var(--text);width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:1.1rem;display:flex;align-items:center;justify-content:center;}
+  .zoom-btn:hover{border-color:var(--accent);}
+  ::-webkit-scrollbar{width:4px;}
+  ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px;}
+  .giveup-btn{width:100%;background:none;color:var(--dim);border:1px solid var(--border);border-radius:10px;padding:0.5rem;font-size:0.8rem;font-family:'DM Sans',sans-serif;cursor:pointer;margin-top:0.25rem;}
+  .giveup-btn:hover{color:var(--red);border-color:var(--red);}
+  .attempts-list{max-height:200px;overflow-y:auto;margin-bottom:1rem;}
+  .attempt-item{display:flex;justify-content:space-between;align-items:center;padding:0.35rem 0;border-bottom:1px solid var(--border);font-size:0.85rem;gap:0.5rem;}
+  .open-map-info{background:var(--surface2);border-radius:12px;padding:1rem;margin-bottom:1rem;display:none;text-align:center;}
+  .open-map-info .flag-img-lg{width:90px;height:auto;border-radius:4px;display:block;margin:0 auto 0.5rem;box-shadow:0 2px 10px rgba(0,0,0,0.5);}
+  .open-map-info .flag-emoji-lg{font-size:3.5rem;display:block;margin-bottom:0.5rem;line-height:1.1;}
+  .open-map-info .cnt-name{font-family:'Syne',sans-serif;font-size:1.3rem;font-weight:700;}
+  .open-map-info .cnt-cap{color:var(--muted);font-size:0.85rem;margin-top:0.2rem;}
+  .open-map-info .cnt-pop{color:var(--accent2);font-size:0.85rem;margin-top:0.2rem;}
+  #map-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#060c18;z-index:5;flex-direction:column;gap:1rem;pointer-events:none;}
+  .spinner{width:36px;height:36px;border:3px solid rgba(255,255,255,0.08);border-top-color:var(--accent);border-radius:50%;animation:spin 0.7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<div id="home" class="screen active">
+  <div class="home-inner">
+    <div class="logo">Geo<span>Quest</span></div>
+    <p class="tagline">Six ways to master the world</p>
+    <div class="modes-grid">
+      <div class="mode-card" onclick="startMode('openmap')"><span class="icon">🗺️</span><h3>Open Map</h3><p>Explore the world. Click any country to reveal its flag, capital, and name.</p></div>
+      <div class="mode-card" onclick="startMode('route')"><span class="icon">🧭</span><h3>Direct Route</h3><p>Name the fewest countries connecting two distant nations.</p><span class="badge">Tricky</span></div>
+      <div class="mode-card" onclick="startMode('population')"><span class="icon">👥</span><h3>Population</h3><p>Guess the country from its population. 10 attempts.</p></div>
+      <div class="mode-card" onclick="startMode('hotcold')"><span class="icon">🌡️</span><h3>Hot or Cold</h3><p>Find a mystery country. Guesses light up the map by distance.</p></div>
+      <div class="mode-card" onclick="startMode('flag')"><span class="icon">🚩</span><h3>Flag Quiz</h3><p>Identify nations by their real flag image. Can you name them all?</p></div>
+      <div class="mode-card" onclick="startMode('wordle')"><span class="icon">📝</span><h3>GeoWordle</h3><p>Guess a country name letter by letter — Wordle style.</p><span class="badge">New</span></div>
+    </div>
+  </div>
+</div>
+
+<div id="game" class="screen">
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <button class="back-btn" onclick="goHome()">← Home</button>
+      <span class="mode-emoji" id="mode-emoji">🗺️</span>
+      <span class="mode-title" id="mode-title">Open Map</span>
+    </div>
+    <div class="sidebar-body" id="sidebar-body"></div>
+  </div>
+  <div class="game-panel">
+    <div class="map-area" id="map-area">
+      <div id="map-loading">
+        <div class="spinner"></div>
+        <span style="color:var(--muted);font-size:0.85rem">Loading map…</span>
+      </div>
+      <svg id="map-svg" viewBox="0 0 960 500"></svg>
+      <div class="map-tooltip" id="map-tooltip">
+        <div class="tt-flag-row">
+          <img class="tt-flag-img" id="tt-flag-img" src="" alt="">
+          <span id="tt-flag-emoji" style="font-size:1.1rem"></span>
+        </div>
+        <div class="tt-name" id="tt-name"></div>
+        <div class="tt-cap" id="tt-cap"></div>
+      </div>
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="zoomMap(1.3,null)">+</button>
+        <button class="zoom-btn" onclick="zoomMap(0.77,null)">−</button>
+        <button class="zoom-btn" onclick="resetMapView()" style="font-size:0.7rem">↺</button>
+      </div>
+      <div class="result-overlay" id="result-overlay">
+        <div class="result-card">
+          <div class="result-icon" id="res-icon">🎉</div>
+          <div class="result-title" id="res-title">Nice work!</div>
+          <div class="result-sub" id="res-sub"></div>
+          <button class="result-play-btn" onclick="playAgain()">Play Again</button>
+          <button class="result-home-btn" onclick="goHome()">Home</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js"></script>
+<script>
+// ============ COUNTRY DATA ============
+const COUNTRIES = [
+  {id:"AFG",a2:"AF",name:"Afghanistan",capital:"Kabul",flag:"🇦🇫",pop:38928000,neighbors:["IRN","PAK","TJK","TKM","UZB","CHN"]},
+  {id:"ALB",a2:"AL",name:"Albania",capital:"Tirana",flag:"🇦🇱",pop:2877000,neighbors:["GRC","MNE","MKD","SRB"]},
+  {id:"DZA",a2:"DZ",name:"Algeria",capital:"Algiers",flag:"🇩🇿",pop:44700000,neighbors:["LBY","MAR","MLI","MRT","NER","TUN"]},
+  {id:"AGO",a2:"AO",name:"Angola",capital:"Luanda",flag:"🇦🇴",pop:32866000,neighbors:["COD","COG","NAM","ZMB"]},
+  {id:"ARG",a2:"AR",name:"Argentina",capital:"Buenos Aires",flag:"🇦🇷",pop:45376000,neighbors:["BOL","BRA","CHL","PRY","URY"]},
+  {id:"ARM",a2:"AM",name:"Armenia",capital:"Yerevan",flag:"🇦🇲",pop:2963000,neighbors:["AZE","GEO","IRN","TUR"]},
+  {id:"AUS",a2:"AU",name:"Australia",capital:"Canberra",flag:"🇦🇺",pop:25710000,neighbors:[]},
+  {id:"AUT",a2:"AT",name:"Austria",capital:"Vienna",flag:"🇦🇹",pop:9043000,neighbors:["CHE","CZE","DEU","HUN","ITA","SVN","SVK"]},
+  {id:"AZE",a2:"AZ",name:"Azerbaijan",capital:"Baku",flag:"🇦🇿",pop:10139000,neighbors:["ARM","GEO","IRN","RUS"]},
+  {id:"BGD",a2:"BD",name:"Bangladesh",capital:"Dhaka",flag:"🇧🇩",pop:166303000,neighbors:["IND","MMR"]},
+  {id:"BLR",a2:"BY",name:"Belarus",capital:"Minsk",flag:"🇧🇾",pop:9449000,neighbors:["LTU","LVA","POL","RUS","UKR"]},
+  {id:"BEL",a2:"BE",name:"Belgium",capital:"Brussels",flag:"🇧🇪",pop:11590000,neighbors:["DEU","FRA","LUX","NLD"]},
+  {id:"BEN",a2:"BJ",name:"Benin",capital:"Porto-Novo",flag:"🇧🇯",pop:12123000,neighbors:["BFA","NER","NGA","TGO"]},
+  {id:"BTN",a2:"BT",name:"Bhutan",capital:"Thimphu",flag:"🇧🇹",pop:772000,neighbors:["CHN","IND"]},
+  {id:"BOL",a2:"BO",name:"Bolivia",capital:"Sucre",flag:"🇧🇴",pop:11673000,neighbors:["ARG","BRA","CHL","PER","PRY"]},
+  {id:"BIH",a2:"BA",name:"Bosnia and Herzegovina",capital:"Sarajevo",flag:"🇧🇦",pop:3281000,neighbors:["HRV","MNE","SRB"]},
+  {id:"BWA",a2:"BW",name:"Botswana",capital:"Gaborone",flag:"🇧🇼",pop:2352000,neighbors:["NAM","ZAF","ZMB","ZWE"]},
+  {id:"BRA",a2:"BR",name:"Brazil",capital:"Brasília",flag:"🇧🇷",pop:212559000,neighbors:["ARG","BOL","COL","GUY","PER","PRY","SUR","URY","VEN"]},
+  {id:"BRN",a2:"BN",name:"Brunei",capital:"Bandar Seri Begawan",flag:"🇧🇳",pop:437000,neighbors:["MYS"]},
+  {id:"BGR",a2:"BG",name:"Bulgaria",capital:"Sofia",flag:"🇧🇬",pop:6948000,neighbors:["GRC","MKD","ROU","SRB","TUR"]},
+  {id:"BFA",a2:"BF",name:"Burkina Faso",capital:"Ouagadougou",flag:"🇧🇫",pop:20903000,neighbors:["BEN","CIV","GHA","MLI","NER","TGO"]},
+  {id:"BDI",a2:"BI",name:"Burundi",capital:"Gitega",flag:"🇧🇮",pop:11890000,neighbors:["COD","RWA","TZA"]},
+  {id:"KHM",a2:"KH",name:"Cambodia",capital:"Phnom Penh",flag:"🇰🇭",pop:16718000,neighbors:["LAO","THA","VNM"]},
+  {id:"CMR",a2:"CM",name:"Cameroon",capital:"Yaoundé",flag:"🇨🇲",pop:26546000,neighbors:["CAF","COG","GAB","GNQ","NGA","TCD"]},
+  {id:"CAN",a2:"CA",name:"Canada",capital:"Ottawa",flag:"🇨🇦",pop:37742000,neighbors:["USA"]},
+  {id:"CAF",a2:"CF",name:"Central African Republic",capital:"Bangui",flag:"🇨🇫",pop:4829000,neighbors:["CMR","COD","COG","SDN","SSD","TCD"]},
+  {id:"TCD",a2:"TD",name:"Chad",capital:"N'Djamena",flag:"🇹🇩",pop:16425000,neighbors:["CAF","LBY","NER","NGA","SDN"]},
+  {id:"CHL",a2:"CL",name:"Chile",capital:"Santiago",flag:"🇨🇱",pop:19116000,neighbors:["ARG","BOL","PER"]},
+  {id:"CHN",a2:"CN",name:"China",capital:"Beijing",flag:"🇨🇳",pop:1439324000,neighbors:["AFG","BTN","IND","KAZ","KGZ","LAO","MMR","MNG","NPL","PAK","RUS","TJK","VNM"]},
+  {id:"COL",a2:"CO",name:"Colombia",capital:"Bogotá",flag:"🇨🇴",pop:50882000,neighbors:["BRA","ECU","PAN","PER","VEN"]},
+  {id:"COD",a2:"CD",name:"DR Congo",capital:"Kinshasa",flag:"🇨🇩",pop:89561000,neighbors:["AGO","BDI","CAF","COG","RWA","SSD","TZA","UGA","ZMB"]},
+  {id:"COG",a2:"CG",name:"Republic of Congo",capital:"Brazzaville",flag:"🇨🇬",pop:5518000,neighbors:["AGO","CAF","CMR","GAB"]},
+  {id:"CRI",a2:"CR",name:"Costa Rica",capital:"San José",flag:"🇨🇷",pop:5094000,neighbors:["NIC","PAN"]},
+  {id:"HRV",a2:"HR",name:"Croatia",capital:"Zagreb",flag:"🇭🇷",pop:4105000,neighbors:["BIH","HUN","MNE","SRB","SVN"]},
+  {id:"CUB",a2:"CU",name:"Cuba",capital:"Havana",flag:"🇨🇺",pop:11326000,neighbors:[]},
+  {id:"CYP",a2:"CY",name:"Cyprus",capital:"Nicosia",flag:"🇨🇾",pop:1207000,neighbors:[]},
+  {id:"CZE",a2:"CZ",name:"Czech Republic",capital:"Prague",flag:"🇨🇿",pop:10709000,neighbors:["AUT","DEU","POL","SVK"]},
+  {id:"DNK",a2:"DK",name:"Denmark",capital:"Copenhagen",flag:"🇩🇰",pop:5792000,neighbors:["DEU"]},
+  {id:"DJI",a2:"DJ",name:"Djibouti",capital:"Djibouti",flag:"🇩🇯",pop:988000,neighbors:["ERI","ETH","SOM"]},
+  {id:"DOM",a2:"DO",name:"Dominican Republic",capital:"Santo Domingo",flag:"🇩🇴",pop:10847000,neighbors:["HTI"]},
+  {id:"ECU",a2:"EC",name:"Ecuador",capital:"Quito",flag:"🇪🇨",pop:17643000,neighbors:["COL","PER"]},
+  {id:"EGY",a2:"EG",name:"Egypt",capital:"Cairo",flag:"🇪🇬",pop:102334000,neighbors:["ISR","LBY","SDN"]},
+  {id:"SLV",a2:"SV",name:"El Salvador",capital:"San Salvador",flag:"🇸🇻",pop:6486000,neighbors:["GTM","HND"]},
+  {id:"GNQ",a2:"GQ",name:"Equatorial Guinea",capital:"Malabo",flag:"🇬🇶",pop:1403000,neighbors:["CMR","GAB"]},
+  {id:"ERI",a2:"ER",name:"Eritrea",capital:"Asmara",flag:"🇪🇷",pop:3546000,neighbors:["DJI","ETH","SDN"]},
+  {id:"EST",a2:"EE",name:"Estonia",capital:"Tallinn",flag:"🇪🇪",pop:1327000,neighbors:["LVA","RUS"]},
+  {id:"ETH",a2:"ET",name:"Ethiopia",capital:"Addis Ababa",flag:"🇪🇹",pop:114964000,neighbors:["DJI","ERI","KEN","SOM","SSD","SDN"]},
+  {id:"FIN",a2:"FI",name:"Finland",capital:"Helsinki",flag:"🇫🇮",pop:5541000,neighbors:["NOR","RUS","SWE"]},
+  {id:"FRA",a2:"FR",name:"France",capital:"Paris",flag:"🇫🇷",pop:67391000,neighbors:["BEL","DEU","ITA","LUX","ESP","CHE"]},
+  {id:"GAB",a2:"GA",name:"Gabon",capital:"Libreville",flag:"🇬🇦",pop:2226000,neighbors:["CMR","COG","GNQ"]},
+  {id:"GEO",a2:"GE",name:"Georgia",capital:"Tbilisi",flag:"🇬🇪",pop:3989000,neighbors:["ARM","AZE","RUS","TUR"]},
+  {id:"DEU",a2:"DE",name:"Germany",capital:"Berlin",flag:"🇩🇪",pop:83784000,neighbors:["AUT","BEL","CZE","DNK","FRA","LUX","NLD","POL","CHE"]},
+  {id:"GHA",a2:"GH",name:"Ghana",capital:"Accra",flag:"🇬🇭",pop:31073000,neighbors:["BFA","CIV","TGO"]},
+  {id:"GRC",a2:"GR",name:"Greece",capital:"Athens",flag:"🇬🇷",pop:10423000,neighbors:["ALB","BGR","MKD","TUR"]},
+  {id:"GTM",a2:"GT",name:"Guatemala",capital:"Guatemala City",flag:"🇬🇹",pop:17916000,neighbors:["HND","MEX","SLV"]},
+  {id:"GIN",a2:"GN",name:"Guinea",capital:"Conakry",flag:"🇬🇳",pop:13132000,neighbors:["CIV","GNB","LBR","MLI","SLE","SEN"]},
+  {id:"GNB",a2:"GW",name:"Guinea-Bissau",capital:"Bissau",flag:"🇬🇼",pop:1968000,neighbors:["GIN","SEN"]},
+  {id:"GUY",a2:"GY",name:"Guyana",capital:"Georgetown",flag:"🇬🇾",pop:787000,neighbors:["BRA","SUR","VEN"]},
+  {id:"HTI",a2:"HT",name:"Haiti",capital:"Port-au-Prince",flag:"🇭🇹",pop:11403000,neighbors:["DOM"]},
+  {id:"HND",a2:"HN",name:"Honduras",capital:"Tegucigalpa",flag:"🇭🇳",pop:9905000,neighbors:["GTM","NIC","SLV"]},
+  {id:"HUN",a2:"HU",name:"Hungary",capital:"Budapest",flag:"🇭🇺",pop:9660000,neighbors:["AUT","HRV","ROU","SRB","SVK","SVN","UKR"]},
+  {id:"IND",a2:"IN",name:"India",capital:"New Delhi",flag:"🇮🇳",pop:1380004000,neighbors:["BGD","BTN","CHN","MMR","NPL","PAK"]},
+  {id:"IDN",a2:"ID",name:"Indonesia",capital:"Jakarta",flag:"🇮🇩",pop:273524000,neighbors:["MYS","PNG","TLS"]},
+  {id:"IRN",a2:"IR",name:"Iran",capital:"Tehran",flag:"🇮🇷",pop:83993000,neighbors:["AFG","ARM","AZE","IRQ","PAK","TUR","TKM"]},
+  {id:"IRQ",a2:"IQ",name:"Iraq",capital:"Baghdad",flag:"🇮🇶",pop:40223000,neighbors:["IRN","JOR","KWT","SAU","SYR","TUR"]},
+  {id:"IRL",a2:"IE",name:"Ireland",capital:"Dublin",flag:"🇮🇪",pop:4938000,neighbors:[]},
+  {id:"ISR",a2:"IL",name:"Israel",capital:"Jerusalem",flag:"🇮🇱",pop:8655000,neighbors:["EGY","JOR","LBN","SYR"]},
+  {id:"ITA",a2:"IT",name:"Italy",capital:"Rome",flag:"🇮🇹",pop:60461000,neighbors:["AUT","FRA","SVN","CHE"]},
+  {id:"CIV",a2:"CI",name:"Ivory Coast",capital:"Yamoussoukro",flag:"🇨🇮",pop:26379000,neighbors:["BFA","GHA","GIN","LBR","MLI"]},
+  {id:"JAM",a2:"JM",name:"Jamaica",capital:"Kingston",flag:"🇯🇲",pop:2961000,neighbors:[]},
+  {id:"JPN",a2:"JP",name:"Japan",capital:"Tokyo",flag:"🇯🇵",pop:126476000,neighbors:[]},
+  {id:"JOR",a2:"JO",name:"Jordan",capital:"Amman",flag:"🇯🇴",pop:10203000,neighbors:["IRQ","ISR","SAU","SYR"]},
+  {id:"KAZ",a2:"KZ",name:"Kazakhstan",capital:"Nur-Sultan",flag:"🇰🇿",pop:18777000,neighbors:["CHN","KGZ","RUS","TKM","UZB"]},
+  {id:"KEN",a2:"KE",name:"Kenya",capital:"Nairobi",flag:"🇰🇪",pop:53771000,neighbors:["ETH","SOM","SSD","TZA","UGA"]},
+  {id:"PRK",a2:"KP",name:"North Korea",capital:"Pyongyang",flag:"🇰🇵",pop:25779000,neighbors:["CHN","KOR","RUS"]},
+  {id:"KOR",a2:"KR",name:"South Korea",capital:"Seoul",flag:"🇰🇷",pop:51269000,neighbors:["PRK"]},
+  {id:"KWT",a2:"KW",name:"Kuwait",capital:"Kuwait City",flag:"🇰🇼",pop:4271000,neighbors:["IRQ","SAU"]},
+  {id:"KGZ",a2:"KG",name:"Kyrgyzstan",capital:"Bishkek",flag:"🇰🇬",pop:6524000,neighbors:["CHN","KAZ","TJK","UZB"]},
+  {id:"LAO",a2:"LA",name:"Laos",capital:"Vientiane",flag:"🇱🇦",pop:7276000,neighbors:["CHN","KHM","MMR","THA","VNM"]},
+  {id:"LVA",a2:"LV",name:"Latvia",capital:"Riga",flag:"🇱🇻",pop:1886000,neighbors:["BLR","EST","LTU","RUS"]},
+  {id:"LBN",a2:"LB",name:"Lebanon",capital:"Beirut",flag:"🇱🇧",pop:6825000,neighbors:["ISR","SYR"]},
+  {id:"LBR",a2:"LR",name:"Liberia",capital:"Monrovia",flag:"🇱🇷",pop:5058000,neighbors:["GIN","CIV","SLE"]},
+  {id:"LBY",a2:"LY",name:"Libya",capital:"Tripoli",flag:"🇱🇾",pop:6871000,neighbors:["DZA","EGY","NER","SDN","TUN"]},
+  {id:"LTU",a2:"LT",name:"Lithuania",capital:"Vilnius",flag:"🇱🇹",pop:2722000,neighbors:["BLR","LVA","POL","RUS"]},
+  {id:"LUX",a2:"LU",name:"Luxembourg",capital:"Luxembourg City",flag:"🇱🇺",pop:625000,neighbors:["BEL","DEU","FRA"]},
+  {id:"MDG",a2:"MG",name:"Madagascar",capital:"Antananarivo",flag:"🇲🇬",pop:27691000,neighbors:[]},
+  {id:"MWI",a2:"MW",name:"Malawi",capital:"Lilongwe",flag:"🇲🇼",pop:19130000,neighbors:["MOZ","TZA","ZMB"]},
+  {id:"MYS",a2:"MY",name:"Malaysia",capital:"Kuala Lumpur",flag:"🇲🇾",pop:32366000,neighbors:["BRN","IDN","THA"]},
+  {id:"MLI",a2:"ML",name:"Mali",capital:"Bamako",flag:"🇲🇱",pop:20251000,neighbors:["DZA","BFA","GIN","CIV","MRT","NER","SEN"]},
+  {id:"MRT",a2:"MR",name:"Mauritania",capital:"Nouakchott",flag:"🇲🇷",pop:4650000,neighbors:["DZA","MLI","SEN"]},
+  {id:"MEX",a2:"MX",name:"Mexico",capital:"Mexico City",flag:"🇲🇽",pop:128933000,neighbors:["GTM","USA"]},
+  {id:"MDA",a2:"MD",name:"Moldova",capital:"Chișinău",flag:"🇲🇩",pop:4034000,neighbors:["ROU","UKR"]},
+  {id:"MNG",a2:"MN",name:"Mongolia",capital:"Ulaanbaatar",flag:"🇲🇳",pop:3278000,neighbors:["CHN","RUS"]},
+  {id:"MNE",a2:"ME",name:"Montenegro",capital:"Podgorica",flag:"🇲🇪",pop:628000,neighbors:["ALB","BIH","HRV","SRB"]},
+  {id:"MAR",a2:"MA",name:"Morocco",capital:"Rabat",flag:"🇲🇦",pop:36911000,neighbors:["DZA","ESP"]},
+  {id:"MOZ",a2:"MZ",name:"Mozambique",capital:"Maputo",flag:"🇲🇿",pop:31255000,neighbors:["MWI","ZAF","TZA","ZMB","ZWE"]},
+  {id:"MMR",a2:"MM",name:"Myanmar",capital:"Naypyidaw",flag:"🇲🇲",pop:54410000,neighbors:["BGD","CHN","IND","LAO","THA"]},
+  {id:"NAM",a2:"NA",name:"Namibia",capital:"Windhoek",flag:"🇳🇦",pop:2541000,neighbors:["AGO","BWA","ZAF","ZMB"]},
+  {id:"NPL",a2:"NP",name:"Nepal",capital:"Kathmandu",flag:"🇳🇵",pop:29137000,neighbors:["CHN","IND"]},
+  {id:"NLD",a2:"NL",name:"Netherlands",capital:"Amsterdam",flag:"🇳🇱",pop:17135000,neighbors:["BEL","DEU"]},
+  {id:"NZL",a2:"NZ",name:"New Zealand",capital:"Wellington",flag:"🇳🇿",pop:4822000,neighbors:[]},
+  {id:"NIC",a2:"NI",name:"Nicaragua",capital:"Managua",flag:"🇳🇮",pop:6625000,neighbors:["CRI","HND"]},
+  {id:"NER",a2:"NE",name:"Niger",capital:"Niamey",flag:"🇳🇪",pop:24207000,neighbors:["DZA","BEN","BFA","LBY","MLI","NGA","TCD"]},
+  {id:"NGA",a2:"NG",name:"Nigeria",capital:"Abuja",flag:"🇳🇬",pop:206140000,neighbors:["BEN","CMR","NER","TCD"]},
+  {id:"MKD",a2:"MK",name:"North Macedonia",capital:"Skopje",flag:"🇲🇰",pop:2083000,neighbors:["ALB","BGR","GRC","SRB"]},
+  {id:"NOR",a2:"NO",name:"Norway",capital:"Oslo",flag:"🇳🇴",pop:5421000,neighbors:["FIN","RUS","SWE"]},
+  {id:"OMN",a2:"OM",name:"Oman",capital:"Muscat",flag:"🇴🇲",pop:4974000,neighbors:["SAU","ARE","YEM"]},
+  {id:"PAK",a2:"PK",name:"Pakistan",capital:"Islamabad",flag:"🇵🇰",pop:220892000,neighbors:["AFG","CHN","IND","IRN"]},
+  {id:"PAN",a2:"PA",name:"Panama",capital:"Panama City",flag:"🇵🇦",pop:4315000,neighbors:["COL","CRI"]},
+  {id:"PNG",a2:"PG",name:"Papua New Guinea",capital:"Port Moresby",flag:"🇵🇬",pop:8947000,neighbors:["IDN"]},
+  {id:"PRY",a2:"PY",name:"Paraguay",capital:"Asunción",flag:"🇵🇾",pop:7133000,neighbors:["ARG","BOL","BRA"]},
+  {id:"PER",a2:"PE",name:"Peru",capital:"Lima",flag:"🇵🇪",pop:32972000,neighbors:["BOL","BRA","CHL","COL","ECU"]},
+  {id:"PHL",a2:"PH",name:"Philippines",capital:"Manila",flag:"🇵🇭",pop:109581000,neighbors:[]},
+  {id:"POL",a2:"PL",name:"Poland",capital:"Warsaw",flag:"🇵🇱",pop:37847000,neighbors:["BLR","CZE","DEU","LTU","RUS","SVK","UKR"]},
+  {id:"PRT",a2:"PT",name:"Portugal",capital:"Lisbon",flag:"🇵🇹",pop:10196000,neighbors:["ESP"]},
+  {id:"ROU",a2:"RO",name:"Romania",capital:"Bucharest",flag:"🇷🇴",pop:19237000,neighbors:["BGR","HUN","MDA","SRB","UKR"]},
+  {id:"RUS",a2:"RU",name:"Russia",capital:"Moscow",flag:"🇷🇺",pop:145934000,neighbors:["AZE","BLR","CHN","EST","FIN","GEO","KAZ","PRK","LTU","LVA","MNG","NOR","POL","UKR"]},
+  {id:"RWA",a2:"RW",name:"Rwanda",capital:"Kigali",flag:"🇷🇼",pop:12952000,neighbors:["BDI","COD","TZA","UGA"]},
+  {id:"SAU",a2:"SA",name:"Saudi Arabia",capital:"Riyadh",flag:"🇸🇦",pop:34814000,neighbors:["IRQ","JOR","KWT","OMN","ARE","YEM"]},
+  {id:"SEN",a2:"SN",name:"Senegal",capital:"Dakar",flag:"🇸🇳",pop:16744000,neighbors:["GIN","GNB","MLI","MRT"]},
+  {id:"SRB",a2:"RS",name:"Serbia",capital:"Belgrade",flag:"🇷🇸",pop:6804000,neighbors:["ALB","BIH","BGR","HRV","HUN","MKD","MNE","ROU"]},
+  {id:"SLE",a2:"SL",name:"Sierra Leone",capital:"Freetown",flag:"🇸🇱",pop:7976000,neighbors:["GIN","LBR"]},
+  {id:"SVK",a2:"SK",name:"Slovakia",capital:"Bratislava",flag:"🇸🇰",pop:5460000,neighbors:["AUT","CZE","HUN","POL","UKR"]},
+  {id:"SVN",a2:"SI",name:"Slovenia",capital:"Ljubljana",flag:"🇸🇮",pop:2079000,neighbors:["AUT","HRV","HUN","ITA"]},
+  {id:"SOM",a2:"SO",name:"Somalia",capital:"Mogadishu",flag:"🇸🇴",pop:15893000,neighbors:["DJI","ETH","KEN"]},
+  {id:"ZAF",a2:"ZA",name:"South Africa",capital:"Pretoria",flag:"🇿🇦",pop:59309000,neighbors:["BWA","MOZ","NAM","ZWE"]},
+  {id:"SSD",a2:"SS",name:"South Sudan",capital:"Juba",flag:"🇸🇸",pop:11194000,neighbors:["CAF","COD","ETH","KEN","SDN","UGA"]},
+  {id:"ESP",a2:"ES",name:"Spain",capital:"Madrid",flag:"🇪🇸",pop:46755000,neighbors:["FRA","PRT","MAR"]},
+  {id:"LKA",a2:"LK",name:"Sri Lanka",capital:"Sri Jayawardenepura Kotte",flag:"🇱🇰",pop:21413000,neighbors:[]},
+  {id:"SDN",a2:"SD",name:"Sudan",capital:"Khartoum",flag:"🇸🇩",pop:43849000,neighbors:["CAF","EGY","ERI","ETH","LBY","SSD","TCD"]},
+  {id:"SUR",a2:"SR",name:"Suriname",capital:"Paramaribo",flag:"🇸🇷",pop:587000,neighbors:["BRA","GUY"]},
+  {id:"SWE",a2:"SE",name:"Sweden",capital:"Stockholm",flag:"🇸🇪",pop:10099000,neighbors:["FIN","NOR"]},
+  {id:"CHE",a2:"CH",name:"Switzerland",capital:"Bern",flag:"🇨🇭",pop:8655000,neighbors:["AUT","FRA","DEU","ITA"]},
+  {id:"SYR",a2:"SY",name:"Syria",capital:"Damascus",flag:"🇸🇾",pop:17500000,neighbors:["IRQ","ISR","JOR","LBN","TUR"]},
+  {id:"TWN",a2:"TW",name:"Taiwan",capital:"Taipei",flag:"🇹🇼",pop:23816000,neighbors:[]},
+  {id:"TJK",a2:"TJ",name:"Tajikistan",capital:"Dushanbe",flag:"🇹🇯",pop:9537000,neighbors:["AFG","CHN","KGZ","UZB"]},
+  {id:"TZA",a2:"TZ",name:"Tanzania",capital:"Dodoma",flag:"🇹🇿",pop:59734000,neighbors:["BDI","COD","KEN","MWI","MOZ","RWA","UGA","ZMB"]},
+  {id:"THA",a2:"TH",name:"Thailand",capital:"Bangkok",flag:"🇹🇭",pop:69800000,neighbors:["KHM","LAO","MYS","MMR"]},
+  {id:"TLS",a2:"TL",name:"Timor-Leste",capital:"Dili",flag:"🇹🇱",pop:1318000,neighbors:["IDN"]},
+  {id:"TGO",a2:"TG",name:"Togo",capital:"Lomé",flag:"🇹🇬",pop:8279000,neighbors:["BEN","BFA","GHA"]},
+  {id:"TUN",a2:"TN",name:"Tunisia",capital:"Tunis",flag:"🇹🇳",pop:11819000,neighbors:["DZA","LBY"]},
+  {id:"TUR",a2:"TR",name:"Turkey",capital:"Ankara",flag:"🇹🇷",pop:84339000,neighbors:["ARM","AZE","BGR","GEO","GRC","IRN","IRQ","SYR"]},
+  {id:"TKM",a2:"TM",name:"Turkmenistan",capital:"Ashgabat",flag:"🇹🇲",pop:6031000,neighbors:["AFG","IRN","KAZ","UZB"]},
+  {id:"UGA",a2:"UG",name:"Uganda",capital:"Kampala",flag:"🇺🇬",pop:45741000,neighbors:["COD","KEN","RWA","SSD","TZA"]},
+  {id:"UKR",a2:"UA",name:"Ukraine",capital:"Kyiv",flag:"🇺🇦",pop:43994000,neighbors:["BLR","HUN","MDA","POL","ROU","RUS","SVK"]},
+  {id:"ARE",a2:"AE",name:"United Arab Emirates",capital:"Abu Dhabi",flag:"🇦🇪",pop:9890000,neighbors:["OMN","SAU"]},
+  {id:"GBR",a2:"GB",name:"United Kingdom",capital:"London",flag:"🇬🇧",pop:67886000,neighbors:[]},
+  {id:"USA",a2:"US",name:"United States",capital:"Washington D.C.",flag:"🇺🇸",pop:331003000,neighbors:["CAN","MEX"]},
+  {id:"URY",a2:"UY",name:"Uruguay",capital:"Montevideo",flag:"🇺🇾",pop:3474000,neighbors:["ARG","BRA"]},
+  {id:"UZB",a2:"UZ",name:"Uzbekistan",capital:"Tashkent",flag:"🇺🇿",pop:33469000,neighbors:["AFG","KAZ","KGZ","TJK","TKM"]},
+  {id:"VEN",a2:"VE",name:"Venezuela",capital:"Caracas",flag:"🇻🇪",pop:28436000,neighbors:["BRA","COL","GUY"]},
+  {id:"VNM",a2:"VN",name:"Vietnam",capital:"Hanoi",flag:"🇻🇳",pop:97339000,neighbors:["CHN","KHM","LAO"]},
+  {id:"YEM",a2:"YE",name:"Yemen",capital:"Sanaa",flag:"🇾🇪",pop:29826000,neighbors:["OMN","SAU"]},
+  {id:"ZMB",a2:"ZM",name:"Zambia",capital:"Lusaka",flag:"🇿🇲",pop:18384000,neighbors:["AGO","BWA","COD","MWI","MOZ","NAM","TZA","ZWE"]},
+  {id:"ZWE",a2:"ZW",name:"Zimbabwe",capital:"Harare",flag:"🇿🇼",pop:14863000,neighbors:["BWA","MOZ","ZAF","ZMB"]}
+];
+
+const cById={}, cByName={};
+COUNTRIES.forEach(c=>{ cById[c.id]=c; cByName[c.name.toLowerCase()]=c; });
+function getCountry(n){ return cByName[n.toLowerCase().trim()]||null; }
+function formatPop(n){ if(n>=1e9)return (n/1e9).toFixed(2)+' billion'; if(n>=1e6)return (n/1e6).toFixed(1)+' million'; return n.toLocaleString(); }
+
+// ============ FLAG HELPERS — multi-CDN with emoji fallback ============
+// Ordered list of flag CDNs to try in sequence
+const FLAG_CDNS = [
+  a2=>`https://flagcdn.com/w160/${a2.toLowerCase()}.png`,
+  a2=>`https://flagpedia.net/data/flags/w160/${a2.toLowerCase()}.png`,
+  a2=>`https://raw.githubusercontent.com/hjnilsson/country-flags/master/png100px/${a2.toLowerCase()}.png`,
+];
+
+// Generic onerror handler string — tries next CDN, then emoji fallback
+function mkErrHandler(cdns, eid) {
+  const escaped = JSON.stringify(cdns).replace(/'/g,"\\'");
+  return `var t=parseInt(this.dataset.try||0)+1;var c=${escaped};if(t<c.length){this.dataset.try=t;this.src=c[t];}else{this.style.display='none';var e=document.getElementById('${eid}');if(e)e.style.display='';}`;
+}
+
+let _uid=0;
+function uid(){ return 'f'+(++_uid); }
+
+// Large flag image (flag quiz main display)
+function makeFlagMain(a2, emoji){
+  const eid=uid(), cdns=FLAG_CDNS.map(f=>f(a2));
+  return `<img id="flag-img-main" class="flag-img-main" src="${cdns[0]}" alt="flag"
+    data-try="0" onerror="${mkErrHandler(cdns,eid).replace(/"/g,'&quot;')}">
+    <div id="${eid}" class="flag-emoji-fallback" style="display:none">${emoji}</div>`;
+}
+
+// Medium flag (open map info panel)
+function makeFlagLg(a2, emoji){
+  const eid=uid(), cdns=FLAG_CDNS.map(f=>f(a2));
+  return `<img class="flag-img-lg" src="${cdns[0]}" alt=""
+    data-try="0" onerror="${mkErrHandler(cdns,eid).replace(/"/g,'&quot;')}">
+    <span id="${eid}" class="flag-emoji-lg" style="display:none">${emoji}</span>`;
+}
+
+// Small flag (inline, suggestions, chips)
+function makeFlagSm(a2, emoji){
+  const eid=uid(), cdns=FLAG_CDNS.map(f=>f(a2));
+  return `<img class="flag-img-sm" src="${cdns[0]}" alt=""
+    data-try="0" onerror="${mkErrHandler(cdns,eid).replace(/"/g,'&quot;')}"><span id="${eid}" style="display:none;font-size:0.85rem">${emoji}</span>`;
+}
+
+// Back-compat helper used in templates
+function fimg(a2, cls='', alt=''){
+  const c=Object.values(cById).find(x=>x.a2===a2)||{flag:''};
+  if(cls==='flag-img-sm') return makeFlagSm(a2, c.flag);
+  if(cls==='flag-img-lg') return makeFlagLg(a2, c.flag);
+  return makeFlagSm(a2, c.flag);
+}
+
+// ============ MAP STATE ============
+let tr={x:0,y:0,k:1};
+let pan={active:false,sx:0,sy:0,ox:0,oy:0,moved:false};
+let cPaths={};
+// Cache fetched map data — avoids re-downloading on every mode switch
+let mapDataCache=null;
+let mapLoaded=false, pendingHL=[];
+let currentMode=null, gameState={};
+let rafId=null;
+
+// ============ NUM MAP ============
+const NUM_MAP={
+  "004":"AFG","008":"ALB","012":"DZA","024":"AGO","032":"ARG","051":"ARM","036":"AUS","040":"AUT","031":"AZE",
+  "050":"BGD","112":"BLR","056":"BEL","204":"BEN","064":"BTN","068":"BOL","070":"BIH","072":"BWA","076":"BRA",
+  "096":"BRN","100":"BGR","854":"BFA","108":"BDI","116":"KHM","120":"CMR","124":"CAN","140":"CAF","148":"TCD",
+  "152":"CHL","156":"CHN","170":"COL","180":"COD","178":"COG","188":"CRI","191":"HRV","192":"CUB","196":"CYP",
+  "203":"CZE","208":"DNK","262":"DJI","214":"DOM","218":"ECU","818":"EGY","222":"SLV","226":"GNQ","232":"ERI",
+  "233":"EST","231":"ETH","246":"FIN","250":"FRA","266":"GAB","268":"GEO","276":"DEU","288":"GHA","300":"GRC",
+  "320":"GTM","324":"GIN","624":"GNB","328":"GUY","332":"HTI","340":"HND","348":"HUN","356":"IND","360":"IDN",
+  "364":"IRN","368":"IRQ","372":"IRL","376":"ISR","380":"ITA","384":"CIV","388":"JAM","392":"JPN","400":"JOR",
+  "398":"KAZ","404":"KEN","408":"PRK","410":"KOR","414":"KWT","417":"KGZ","418":"LAO","428":"LVA","422":"LBN",
+  "430":"LBR","434":"LBY","440":"LTU","442":"LUX","450":"MDG","454":"MWI","458":"MYS","466":"MLI","478":"MRT",
+  "484":"MEX","498":"MDA","496":"MNG","499":"MNE","504":"MAR","508":"MOZ","104":"MMR","516":"NAM","524":"NPL",
+  "528":"NLD","554":"NZL","558":"NIC","562":"NER","566":"NGA","807":"MKD","578":"NOR","512":"OMN","586":"PAK",
+  "591":"PAN","598":"PNG","600":"PRY","604":"PER","608":"PHL","616":"POL","620":"PRT","642":"ROU","643":"RUS",
+  "646":"RWA","682":"SAU","686":"SEN","688":"SRB","694":"SLE","703":"SVK","705":"SVN","706":"SOM","710":"ZAF",
+  "728":"SSD","724":"ESP","144":"LKA","729":"SDN","740":"SUR","752":"SWE","756":"CHE","760":"SYR","158":"TWN",
+  "762":"TJK","834":"TZA","764":"THA","626":"TLS","768":"TGO","788":"TUN","792":"TUR","795":"TKM","800":"UGA",
+  "804":"UKR","784":"ARE","826":"GBR","840":"USA","858":"URY","860":"UZB","862":"VEN","704":"VNM","887":"YEM",
+  "894":"ZMB","716":"ZWE"
+};
+
+// ============ MAP LOAD ============
+async function loadMap(){
+  if(mapLoaded) return;
+  try{
+    // Reuse cached data across mode switches — no re-fetch needed
+    if(!mapDataCache){
+      const res=await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+      if(!res.ok) throw new Error('Network response not ok');
+      mapDataCache=await res.json();
+    }
+    const world=mapDataCache;
+    const countries=topojson.feature(world,world.objects.countries);
+    // Shared borders mesh — lines between countries
+    const borders=topojson.mesh(world,world.objects.countries,(a,b)=>a!==b);
+    const proj=d3.geoNaturalEarth1().scale(153).translate([480,250]);
+    const path=d3.geoPath().projection(proj);
+    const svg=document.getElementById('map-svg');
+    svg.innerHTML='';
+    cPaths={};
+
+    // ── ONE top-level group so pan/zoom affects everything uniformly ──
+    const mapGroup=mkSvg('g'); mapGroup.id='map-group'; svg.appendChild(mapGroup);
+
+    // Deep ocean background
+    const ocean=mkSvg('rect');
+    ocean.setAttribute('width','960'); ocean.setAttribute('height','500');
+    ocean.setAttribute('fill','#060c18'); mapGroup.appendChild(ocean);
+
+    // Water sphere
+    const sphere=mkSvg('path');
+    sphere.setAttribute('d',path({type:'Sphere'}));
+    sphere.setAttribute('fill','#0b1e3d'); sphere.setAttribute('stroke','none');
+    mapGroup.appendChild(sphere);
+
+    // Subtle lat/lon grid
+    const gratPath=mkSvg('path');
+    gratPath.setAttribute('d',path(d3.geoGraticule()()));
+    gratPath.setAttribute('fill','none');
+    gratPath.setAttribute('stroke','rgba(255,255,255,0.035)');
+    gratPath.setAttribute('stroke-width','0.5');
+    gratPath.setAttribute('pointer-events','none');
+    mapGroup.appendChild(gratPath);
+
+    // Country fills
+    const cGroup=mkSvg('g'); cGroup.id='countries-group'; mapGroup.appendChild(cGroup);
+    countries.features.forEach(f=>{
+      const numId=String(f.id).padStart(3,'0');
+      const oid=NUM_MAP[numId];
+      const pd=path(f); if(!pd) return;
+      const p=mkSvg('path');
+      p.setAttribute('d',pd);
+      p.setAttribute('class','c-path');
+      if(oid){ p.setAttribute('data-id',oid); cPaths[oid]=p; }
+      else{ p.setAttribute('fill','#152638'); }
+      cGroup.appendChild(p);
+    });
+
+    // Country borders — clearly visible lines
+    const borderP=mkSvg('path');
+    borderP.setAttribute('d',path(borders));
+    borderP.setAttribute('fill','none');
+    borderP.setAttribute('stroke','#1c3a55');   // lighter than fill so borders show
+    borderP.setAttribute('stroke-width','0.75');
+    borderP.setAttribute('pointer-events','none');
+    mapGroup.appendChild(borderP);
+
+    // Sphere outline
+    const sphereOut=mkSvg('path');
+    sphereOut.setAttribute('d',path({type:'Sphere'}));
+    sphereOut.setAttribute('fill','none');
+    sphereOut.setAttribute('stroke','#2a4f72');
+    sphereOut.setAttribute('stroke-width','0.8');
+    sphereOut.setAttribute('pointer-events','none');
+    mapGroup.appendChild(sphereOut);
+
+    mapLoaded=true;
+    document.getElementById('map-loading').style.display='none';
+    applyTr();
+    setupPan(svg);
+    svg.addEventListener('click',onMapClick);
+    svg.addEventListener('mousemove',onMapHover);
+    svg.addEventListener('mouseleave',()=>{
+      document.getElementById('map-tooltip').style.display='none';
+    });
+    svg.addEventListener('wheel',e=>{
+      e.preventDefault(); zoomMap(e.deltaY<0?1.15:0.87,e);
+    },{passive:false});
+    pendingHL.forEach(([id,cls])=>highlightCountry(id,cls));
+    pendingHL=[];
+  } catch(e){
+    console.error('Map load failed',e);
+    document.getElementById('map-loading').innerHTML=
+      '<span style="color:#f87171;font-size:0.85rem">Map failed to load. Try refreshing.</span>';
+  }
+}
+
+function mkSvg(tag){ return document.createElementNS('http://www.w3.org/2000/svg',tag); }
+
+// ============ PAN & ZOOM ============
+function setupPan(svg){
+  svg.addEventListener('mousedown',e=>{
+    if(e.button!==0)return;
+    pan={active:true,sx:e.clientX,sy:e.clientY,ox:tr.x,oy:tr.y,moved:false};
+    svg.classList.add('panning'); e.preventDefault();
+  });
+  window.addEventListener('mousemove',e=>{
+    if(!pan.active)return;
+    const dx=e.clientX-pan.sx, dy=e.clientY-pan.sy;
+    if(Math.abs(dx)>3||Math.abs(dy)>3) pan.moved=true;
+    tr.x=pan.ox+dx; tr.y=pan.oy+dy;
+    scheduleApply();
+  });
+  window.addEventListener('mouseup',()=>{
+    pan.active=false;
+    document.getElementById('map-svg').classList.remove('panning');
+  });
+  svg.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1)return;
+    pan={active:true,sx:e.touches[0].clientX,sy:e.touches[0].clientY,ox:tr.x,oy:tr.y,moved:false};
+  },{passive:true});
+  window.addEventListener('touchmove',e=>{
+    if(!pan.active||e.touches.length!==1)return;
+    const dx=e.touches[0].clientX-pan.sx, dy=e.touches[0].clientY-pan.sy;
+    pan.moved=true; tr.x=pan.ox+dx; tr.y=pan.oy+dy; scheduleApply();
+  },{passive:true});
+  window.addEventListener('touchend',()=>{ pan.active=false; });
+}
+
+// RAF-throttled for smooth 60fps panning
+function scheduleApply(){
+  if(rafId)return;
+  rafId=requestAnimationFrame(()=>{ applyTr(); rafId=null; });
+}
+
+// FIX: single group transform — all map layers move together
+function applyTr(){
+  const g=document.getElementById('map-group'); if(!g)return;
+  g.setAttribute('transform',`translate(${tr.x},${tr.y}) scale(${tr.k})`);
+}
+
+function zoomMap(factor,evt){
+  const nk=Math.max(0.6,Math.min(10,tr.k*factor));
+  if(evt){
+    const rect=document.getElementById('map-area').getBoundingClientRect();
+    const mx=evt.clientX-rect.left, my=evt.clientY-rect.top;
+    tr.x=mx-(mx-tr.x)*(nk/tr.k); tr.y=my-(my-tr.y)*(nk/tr.k);
+  }
+  tr.k=nk; applyTr();
+}
+function resetMapView(){ tr={x:0,y:0,k:1}; applyTr(); }
+
+// ============ MAP INTERACTION ============
+function onMapHover(e){
+  if(pan.moved||pan.active){ document.getElementById('map-tooltip').style.display='none'; return; }
+  const t=e.target.closest('[data-id]');
+  const tt=document.getElementById('map-tooltip');
+  if(!t){ tt.style.display='none'; return; }
+  const c=cById[t.dataset.id]; if(!c){ tt.style.display='none'; return; }
+  const rect=document.getElementById('map-area').getBoundingClientRect();
+  let lx=e.clientX-rect.left+14, ly=e.clientY-rect.top-10;
+  if(lx+215>rect.width) lx=e.clientX-rect.left-215;
+  tt.style.display='block'; tt.style.left=Math.max(4,lx)+'px'; tt.style.top=Math.max(4,ly)+'px';
+  // Update tooltip flag with CDN cascade
+  const fi=document.getElementById('tt-flag-img');
+  const cdns=FLAG_CDNS.map(f=>f(c.a2));
+  fi.src=cdns[0]; fi.style.display=''; fi.dataset.try='0';
+  fi.onerror=function(){
+    const t=parseInt(this.dataset.try||0)+1;
+    if(t<cdns.length){ this.dataset.try=t; this.src=cdns[t]; }
+    else{ this.style.display='none'; document.getElementById('tt-flag-emoji').textContent=c.flag; }
+  };
+  document.getElementById('tt-flag-emoji').textContent='';
+  document.getElementById('tt-name').textContent=c.name;
+  document.getElementById('tt-cap').textContent='Capital: '+c.capital;
+}
+
+function onMapClick(e){
+  if(pan.moved)return;
+  const t=e.target.closest('[data-id]'); if(!t)return;
+  handleMapClick(t.dataset.id);
+}
+
+function highlightCountry(id,cls){
+  if(!mapLoaded){ pendingHL.push([id,cls]); return; }
+  const el=cPaths[id]; if(el){ el.setAttribute('class','c-path '+cls); el.style.fill=''; }
+}
+function clearHighlights(){ Object.values(cPaths).forEach(el=>{ el.setAttribute('class','c-path'); el.style.fill=''; }); }
+function setCountryColor(id,color){ const el=cPaths[id]; if(el){ el.setAttribute('class','c-path'); el.style.fill=color; } }
+
+// ============ GAME CORE ============
+function startMode(mode){
+  currentMode=mode;
+  document.getElementById('home').classList.remove('active');
+  document.getElementById('game').classList.add('active');
+  document.getElementById('result-overlay').style.display='none';
+  tr={x:0,y:0,k:1};
+  document.getElementById('sidebar-body').innerHTML=
+    '<div style="color:var(--muted);font-size:0.9rem;padding-top:1rem;text-align:center">Loading…</div>';
+  const info={openmap:['🗺️','Open Map'],route:['🧭','Direct Route'],population:['👥','Population'],
+    hotcold:['🌡️','Hot or Cold'],flag:['🚩','Flag Quiz'],wordle:['📝','GeoWordle']};
+  document.getElementById('mode-emoji').textContent=info[mode][0];
+  document.getElementById('mode-title').textContent=info[mode][1];
+
+  const init=()=>{
+    clearHighlights(); resetMapView();
+    ({openmap:initOpenMap,route:initRoute,population:initPopulation,
+      hotcold:initHotCold,flag:initFlag,wordle:initWordle})[mode]();
+  };
+
+  if(mapLoaded){
+    document.getElementById('map-loading').style.display='none';
+    init();
+  } else {
+    // Reset paths but keep cached GeoJSON data
+    mapLoaded=false; cPaths={}; pendingHL=[];
+    document.getElementById('map-loading').style.display='flex';
+    document.getElementById('map-svg').innerHTML='';
+    loadMap().then(init);
+  }
+}
+function goHome(){
+  document.getElementById('game').classList.remove('active');
+  document.getElementById('home').classList.add('active');
+  currentMode=null;
+}
+function playAgain(){ document.getElementById('result-overlay').style.display='none'; startMode(currentMode); }
+function showResult(win,title,sub){
+  document.getElementById('res-icon').textContent=win?'🎉':'💀';
+  document.getElementById('res-title').textContent=title;
+  document.getElementById('res-sub').textContent=sub;
+  document.getElementById('result-overlay').style.display='flex';
+}
+
+// ============ OPEN MAP ============
+function initOpenMap(){
+  gameState={visited:new Set()};
+  document.getElementById('sidebar-body').innerHTML=`
+    <div class="instruction-box">Click any country on the map to reveal its flag, capital, and name.</div>
+    <div class="open-map-info" id="omi"></div>
+    <div class="stats-row">
+      <div class="stat-chip"><div class="val" id="om-count">0</div><div class="lbl">Explored</div></div>
+      <div class="stat-chip"><div class="val">${COUNTRIES.length}</div><div class="lbl">Total</div></div>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="om-prog" style="width:0%"></div></div>
+  `;
+}
+function handleMapClick(id){
+  if(pan.moved)return;
+  if(currentMode==='openmap'){
+    const c=cById[id]; if(!c)return;
+    clearHighlights(); highlightCountry(id,'selected');
+    const omi=document.getElementById('omi'); omi.style.display='block';
+    omi.innerHTML=`${makeFlagLg(c.a2,c.flag)}<div class="cnt-name">${c.name}</div><div class="cnt-cap">🏛 ${c.capital}</div><div class="cnt-pop">👥 ${formatPop(c.pop)}</div>`;
+    gameState.visited.add(id);
+    const n=gameState.visited.size;
+    const ec=document.getElementById('om-count'); if(ec) ec.textContent=n;
+    const ep=document.getElementById('om-prog'); if(ep) ep.style.width=(n/COUNTRIES.length*100)+'%';
+  } else if(currentMode==='hotcold'){ handleHCClick(id); }
+}
+
+// ============ DIRECT ROUTE ============
+const ROUTES=[
+  {from:"IND",to:"IRQ",solution:["PAK","IRN"]},
+  {from:"USA",to:"BRA",solution:["MEX","GTM","HND","NIC","CRI","PAN","COL"]},
+  {from:"FRA",to:"TUR",solution:["ITA","GRC"]},
+  {from:"NOR",to:"EGY",solution:["DEU","AUT","ITA"]},
+  {from:"ARG",to:"VEN",solution:["BOL","BRA","COL"]},
+  {from:"JPN",to:"IND",solution:["CHN"]},
+  {from:"ESP",to:"EGY",solution:["ITA","GRC"]},
+  {from:"DEU",to:"IRN",solution:["AUT","TUR"]},
+  {from:"SWE",to:"IRN",solution:["FIN","RUS","AZE"]},
+  {from:"GBR",to:"CHN",solution:["FRA","DEU","POL","RUS","KAZ"]},
+];
+function initRoute(){
+  const r=ROUTES[Math.floor(Math.random()*ROUTES.length)];
+  const fc=cById[r.from], tc=cById[r.to];
+  gameState={from:r.from,to:r.to,solution:r.solution,named:[],finished:false};
+  highlightCountry(r.from,'hint'); highlightCountry(r.to,'hint');
+  document.getElementById('sidebar-body').innerHTML=`
+    <div class="instruction-box">Name countries connecting these two. Each guess shows if it's on the optimal route!</div>
+    <div class="route-endpoints">
+      <div class="route-country">${makeFlagSm(fc.a2,fc.flag)} ${fc.name}</div>
+      <div class="route-arrow">→</div>
+      <div class="route-country">${makeFlagSm(tc.a2,tc.flag)} ${tc.name}</div>
+    </div>
+    <div class="route-tip">Optimal path uses ${r.solution.length} countr${r.solution.length===1?'y':'ies'}: find them all!</div>
+    <div class="answer-input-wrap">
+      <input class="answer-input" id="route-input" placeholder="Type a country..." autocomplete="off">
+      <div class="suggestions" id="route-sugg"></div>
+    </div>
+    <button class="submit-btn" onclick="submitRoute()">Submit Country</button>
+    <div class="feedback-box" id="route-fb"></div>
+    <div class="named-countries" id="named-list"></div>
+    <button class="new-game-btn" onclick="startMode('route')">New Route</button>
+  `;
+  setupSugg('route-input','route-sugg');
+}
+function submitRoute(){
+  if(gameState.finished)return;
+  const inp=document.getElementById('route-input');
+  const val=inp.value.trim(); if(!val)return;
+  const c=getCountry(val);
+  if(!c){showFB('route-fb','error','Country not found.');inp.value='';return;}
+  if(gameState.named.find(n=>n.id===c.id)){showFB('route-fb','error','Already named that one!');inp.value='';return;}
+  if(c.id===gameState.from||c.id===gameState.to){showFB('route-fb','error','That is a start/end country!');inp.value='';return;}
+  const onRoute=gameState.solution.includes(c.id);
+  gameState.named.push({id:c.id,onRoute});
+  inp.value='';
+  highlightCountry(c.id, onRoute?'on-route':'off-route');
+  showFB('route-fb', onRoute?'success':'error', onRoute?`✓ ${c.name} is on the route!`:`✗ ${c.name} is NOT on the optimal route.`);
+  renderNamedList();
+  if(onRoute && gameState.solution.every(id=>gameState.named.find(n=>n.id===id))){
+    gameState.finished=true;
+    setTimeout(()=>showResult(true,'Route Complete!',`You found all ${gameState.solution.length} countries! (${gameState.named.length} total guesses)`),300);
+  }
+}
+function renderNamedList(){
+  const l=document.getElementById('named-list'); if(!l)return;
+  l.innerHTML=gameState.named.map(({id,onRoute})=>{
+    const c=cById[id];
+    return `<div class="named-chip ${onRoute?'on-route':'off-route'}">
+      <span>${makeFlagSm(c.a2,c.flag)} ${c.name}</span>
+      <span class="chip-status ${onRoute?'yes':'no'}">${onRoute?'✓ On route':'✗ Off route'}</span>
+    </div>`;
+  }).join('');
+}
+
+// ============ POPULATION ============
+function initPopulation(){
+  const c=COUNTRIES[Math.floor(Math.random()*COUNTRIES.length)];
+  gameState={target:c,attempts:0,maxAttempts:10,finished:false};
+  document.getElementById('sidebar-body').innerHTML=`
+    <div class="instruction-box">Guess which country has this population. You have 10 attempts.</div>
+    <div class="pop-display"><div class="pop-number">${formatPop(c.pop)}</div><div class="pop-label">people</div></div>
+    <div class="stats-row">
+      <div class="stat-chip"><div class="val" id="pop-att">0</div><div class="lbl">Guesses</div></div>
+      <div class="stat-chip"><div class="val">10</div><div class="lbl">Max</div></div>
+    </div>
+    <div class="answer-input-wrap">
+      <input class="answer-input" id="pop-input" placeholder="Type a country..." autocomplete="off">
+      <div class="suggestions" id="pop-sugg"></div>
+    </div>
+    <button class="submit-btn" onclick="submitPop()">Guess</button>
+    <div class="feedback-box" id="pop-fb"></div>
+    <div class="attempts-list" id="pop-list"></div>
+    <button class="giveup-btn" onclick="giveUpPop()">Give up</button>
+    <button class="new-game-btn" onclick="startMode('population')">New Game</button>
+  `;
+  setupSugg('pop-input','pop-sugg');
+}
+function submitPop(){
+  if(gameState.finished)return;
+  const inp=document.getElementById('pop-input'); const val=inp.value.trim(); if(!val)return;
+  const c=getCountry(val); if(!c){showFB('pop-fb','error','Country not found.');inp.value='';return;}
+  gameState.attempts++; document.getElementById('pop-att').textContent=gameState.attempts;
+  inp.value=''; document.getElementById('pop-fb').style.display='none';
+  const diff=Math.abs(c.pop-gameState.target.pop), pct=diff/gameState.target.pop;
+  if(c.id===gameState.target.id){
+    gameState.finished=true; highlightCountry(c.id,'correct');
+    document.getElementById('pop-list').innerHTML+=`<div class="attempt-item"><span>${makeFlagSm(c.a2,c.flag)} ${c.name}</span><span style="color:var(--accent)">✓</span></div>`;
+    showResult(true,'Correct!',`${c.name} — ${formatPop(c.pop)} people. ${gameState.attempts} guess${gameState.attempts>1?'es':''}!`);
+  } else {
+    const hint=pct<0.05?'🔥🔥 Incredibly close!':pct<0.15?'🔥 Very close!':pct<0.35?'😅 Kinda close':pct<0.7?'❄ Far off':'🧊 Way off';
+    const dir=c.pop>gameState.target.pop?'↓ too high':'↑ too low';
+    document.getElementById('pop-list').innerHTML+=`<div class="attempt-item"><span>${makeFlagSm(c.a2,c.flag)} ${c.name}</span><span style="font-size:0.8rem">${hint} <span style="color:var(--muted)">${dir}</span></span></div>`;
+    highlightCountry(c.id,'wrong');
+    if(gameState.attempts>=gameState.maxAttempts){
+      gameState.finished=true; highlightCountry(gameState.target.id,'target');
+      showResult(false,'Out of guesses!',`It was ${gameState.target.name} — ${formatPop(gameState.target.pop)} people.`);
+    }
+  }
+}
+function giveUpPop(){ if(gameState.finished)return; gameState.finished=true; highlightCountry(gameState.target.id,'target'); showResult(false,'Gave up!',`It was ${gameState.target.name} — ${formatPop(gameState.target.pop)} people.`); }
+
+// ============ HOT OR COLD ============
+const LATLNG={
+  AFG:[33,65],ALB:[41,20],DZA:[28,3],AGO:[-12,18],ARG:[-34,-64],ARM:[40,45],AUS:[-27,133],AUT:[47,14],
+  AZE:[40,47],BGD:[24,90],BLR:[53,28],BEL:[51,4],BEN:[9,2],BTN:[27,90],BOL:[-17,-65],BIH:[44,17],
+  BWA:[-22,24],BRA:[-10,-53],BRN:[4.5,114.7],BGR:[43,25],BFA:[13,-2],BDI:[-3.5,30],KHM:[13,105],
+  CMR:[6,12],CAN:[56,-96],CAF:[7,21],TCD:[15,19],CHL:[-30,-71],CHN:[35,105],COL:[4,-74],COD:[-4,24],
+  COG:[-1,15],CRI:[10,-84],HRV:[45,15],CUB:[22,-80],CYP:[35,33],CZE:[50,15],DNK:[56,10],DJI:[11.5,43],
+  DOM:[19,-70],ECU:[-2,-78],EGY:[27,30],SLV:[14,-89],GNQ:[2,10],ERI:[15,39],EST:[59,25],ETH:[8,38],
+  FIN:[64,26],FRA:[46,2],GAB:[-1,12],GEO:[42,44],DEU:[51,10],GHA:[8,-1],GRC:[39,22],GTM:[15,-90],
+  GIN:[11,-11],GNB:[12,-15],GUY:[5,-59],HTI:[19,-72],HND:[15,-87],HUN:[47,19],IND:[21,78],IDN:[-5,120],
+  IRN:[32,53],IRQ:[33,44],IRL:[53,-8],ISR:[31.5,35],ITA:[43,12],CIV:[7,-5],JAM:[18,-77],JPN:[36,138],
+  JOR:[31,36],KAZ:[48,68],KEN:[1,38],PRK:[40,127],KOR:[37,127],KWT:[29.5,47.5],KGZ:[41,75],LAO:[18,103],
+  LVA:[57,25],LBN:[34,36],LBR:[6,-10],LBY:[27,17],LTU:[56,24],LUX:[49.75,6.17],MDG:[-20,47],MWI:[-13,34],
+  MYS:[2.5,112],MLI:[17,-4],MRT:[20,-12],MEX:[24,-102],MDA:[47,29],MNG:[46,105],MNE:[43,19],MAR:[32,-5],
+  MOZ:[-18,35],MMR:[17,96],NAM:[-22,17],NPL:[28,84],NLD:[52.5,5.75],NZL:[-41,174],NIC:[13,-85],NER:[17,8],
+  NGA:[10,8],MKD:[41.8,22],NOR:[62,10],OMN:[21,57],PAK:[30,70],PAN:[9,-80],PNG:[-6,147],PRY:[-23,-58],
+  PER:[-10,-76],PHL:[13,122],POL:[52,20],PRT:[39,-8],ROU:[46,25],RUS:[60,100],RWA:[-2,30],SAU:[24,45],
+  SEN:[14,-14],SRB:[44,21],SLE:[8,-12],SVK:[48.7,19.5],SVN:[46,15],SOM:[6,48],ZAF:[-29,25],SSD:[7,30],
+  ESP:[40,-4],LKA:[7,81],SDN:[15,30],SUR:[4,-56],SWE:[62,15],CHE:[47,8],SYR:[35,38],TWN:[24,121],
+  TJK:[39,71],TZA:[-6,35],THA:[15,101],TLS:[-8.5,126],TGO:[8,1],TUN:[34,9],TUR:[39,35],TKM:[40,60],
+  UGA:[1,32],UKR:[49,32],ARE:[24,54],GBR:[54,-2],USA:[38,-97],URY:[-33,-56],UZB:[41,64],VEN:[8,-66],
+  VNM:[16,108],YEM:[16,48],ZMB:[-15,30],ZWE:[-20,30]
+};
+function geoDist(id1,id2){
+  const [la1,lo1]=LATLNG[id1]||[0,0],[la2,lo2]=LATLNG[id2]||[0,0];
+  const R=6371,dLa=(la2-la1)*Math.PI/180,dLo=(lo2-lo1)*Math.PI/180;
+  const a=Math.sin(dLa/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dLo/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function kmToColor(km){
+  const t=Math.min(1,km/12000);
+  if(t<0.06)return '#22c55e'; if(t<0.18)return '#ef4444';
+  if(t<0.35)return '#f97316'; if(t<0.55)return '#fbbf24';
+  if(t<0.75)return '#93c5fd'; return '#3b82f6';
+}
+function initHotCold(){
+  const c=COUNTRIES[Math.floor(Math.random()*COUNTRIES.length)];
+  gameState={target:c,attempts:[],finished:false};
+  document.getElementById('sidebar-body').innerHTML=`
+    <div class="instruction-box">Find the mystery country! Each guess colors the map — red = close, blue = far.</div>
+    <div class="hc-legend"><span style="font-size:0.75rem;color:var(--muted)">Cold</span><div class="hc-bar"></div><span style="font-size:0.75rem;color:var(--muted)">Hot</span></div>
+    <div class="answer-input-wrap">
+      <input class="answer-input" id="hc-input" placeholder="Type a country..." autocomplete="off">
+      <div class="suggestions" id="hc-sugg"></div>
+    </div>
+    <button class="submit-btn" onclick="submitHC()">Guess</button>
+    <div class="feedback-box" id="hc-fb"></div>
+    <div class="stats-row"><div class="stat-chip"><div class="val" id="hc-count">0</div><div class="lbl">Guesses</div></div></div>
+    <div class="attempts-list" id="hc-list"></div>
+    <button class="giveup-btn" onclick="giveUpHC()">Give up</button>
+    <button class="new-game-btn" onclick="startMode('hotcold')">New Game</button>
+  `;
+  setupSugg('hc-input','hc-sugg');
+}
+function submitHC(){
+  if(gameState.finished)return;
+  const inp=document.getElementById('hc-input'); const val=inp.value.trim(); if(!val)return;
+  const c=getCountry(val); if(!c){showFB('hc-fb','error','Country not found.');inp.value='';return;}
+  inp.value=''; document.getElementById('hc-fb').style.display='none';
+  gameState.attempts.push(c.id); document.getElementById('hc-count').textContent=gameState.attempts.length;
+  if(c.id===gameState.target.id){
+    gameState.finished=true; highlightCountry(c.id,'correct');
+    showResult(true,'Found it!',`${c.name} — ${gameState.attempts.length} guess${gameState.attempts.length>1?'es':''}!`);
+  } else { handleHCClick(c.id); }
+}
+function handleHCClick(id){
+  if(currentMode!=='hotcold')return;
+  const km=geoDist(id,gameState.target.id);
+  setCountryColor(id,kmToColor(km));
+  const c=cById[id];
+  const w=km<300?'🔥🔥 Burning!':km<700?'🔥 Hot!':km<1500?'😐 Warm':km<4000?'❄ Cold':'🧊 Freezing!';
+  const l=document.getElementById('hc-list');
+  if(l) l.innerHTML+=`<div class="attempt-item"><span>${makeFlagSm(c.a2,c.flag)} ${c.name}</span><span>${w}</span></div>`;
+}
+function giveUpHC(){ if(gameState.finished)return; gameState.finished=true; highlightCountry(gameState.target.id,'target'); showResult(false,'Gave up!',`It was ${gameState.target.name}!`); }
+
+// ============ FLAG QUIZ ============
+let flagScore=0,flagTotal=0;
+function initFlag(){ flagScore=0; flagTotal=0; nextFlag(); }
+function nextFlag(){
+  const c=COUNTRIES[Math.floor(Math.random()*COUNTRIES.length)];
+  gameState={target:c,finished:false}; flagTotal++;
+  document.getElementById('sidebar-body').innerHTML=`
+    <div class="instruction-box">Which country does this flag belong to?</div>
+    <div class="flag-display">${makeFlagMain(c.a2,c.flag)}</div>
+    <div class="stats-row">
+      <div class="stat-chip"><div class="val" id="flag-score">${flagScore}</div><div class="lbl">Score</div></div>
+      <div class="stat-chip"><div class="val">${flagTotal}</div><div class="lbl">Round</div></div>
+    </div>
+    <div class="answer-input-wrap">
+      <input class="answer-input" id="flag-input" placeholder="Country name..." autocomplete="off">
+      <div class="suggestions" id="flag-sugg"></div>
+    </div>
+    <button class="submit-btn" onclick="submitFlag()">Guess</button>
+    <div class="feedback-box" id="flag-fb"></div>
+    <button class="giveup-btn" onclick="skipFlag()">Skip / Give up</button>
+  `;
+  setupSugg('flag-input','flag-sugg');
+}
+function submitFlag(){
+  if(gameState.finished)return;
+  const inp=document.getElementById('flag-input'); const val=inp.value.trim(); if(!val)return;
+  const c=getCountry(val); if(!c){showFB('flag-fb','error','Country not found.');inp.value='';return;}
+  inp.value='';
+  if(c.id===gameState.target.id){
+    gameState.finished=true; flagScore++;
+    const sc=document.getElementById('flag-score'); if(sc) sc.textContent=flagScore;
+    highlightCountry(c.id,'correct');
+    showFB('flag-fb','success',`✓ Correct! That's ${c.name}!`);
+    setTimeout(nextFlag,1600);
+  } else {
+    showFB('flag-fb','error','✗ Not right — try again!');
+    highlightCountry(c.id,'wrong');
+  }
+}
+function skipFlag(){
+  highlightCountry(gameState.target.id,'target');
+  showFB('flag-fb','info',`That was ${gameState.target.flag} ${gameState.target.name}`);
+  setTimeout(nextFlag,2200);
+}
+
+// ============ GEOWORDLE ============
+function initWordle(){
+  const p=COUNTRIES.filter(c=>c.name.replace(/[^a-zA-Z]/g,'').length>=4&&c.name.replace(/[^a-zA-Z]/g,'').length<=12);
+  const c=p[Math.floor(Math.random()*p.length)];
+  const word=c.name.toUpperCase().replace(/[^A-Z]/g,'');
+  gameState={target:c,word,maxGuesses:6,guesses:[],currentGuess:'',finished:false,keyStates:{}};
+  renderWordle();
+}
+function renderWordle(){
+  const {word,guesses,currentGuess,maxGuesses,keyStates}=gameState, wlen=word.length;
+  let g='<div class="wordle-grid">';
+  for(let r=0;r<maxGuesses;r++){
+    g+='<div class="wordle-row">';
+    for(let c=0;c<wlen;c++){
+      let cls='',l='';
+      if(r<guesses.length){const gd=guesses[r];l=gd.word[c]||'';cls=gd.result[c];}
+      else if(r===guesses.length){l=currentGuess[c]||'';if(c<currentGuess.length)cls='current';}
+      g+=`<div class="wordle-cell ${cls}">${l}</div>`;
+    }
+    g+='</div>';
+  }
+  g+='</div>';
+  const rows=[['Q','W','E','R','T','Y','U','I','O','P'],['A','S','D','F','G','H','J','K','L'],['⌫','Z','X','C','V','B','N','M','↵']];
+  let kb='<div class="wordle-keyboard">';
+  rows.forEach(row=>{
+    kb+='<div class="kb-row">';
+    row.forEach(k=>{ kb+=`<div class="kb-key ${keyStates[k]||''}" onclick="wkPress('${k}')">${k}</div>`; });
+    kb+='</div>';
+  });
+  kb+='</div>';
+  document.getElementById('sidebar-body').innerHTML=`
+    <div class="instruction-box">Guess the country name (${wlen} letters). Green=right spot, Orange=wrong spot, Gray=not in name.</div>
+    <div class="stats-row">
+      <div class="stat-chip"><div class="val">${maxGuesses-guesses.length}</div><div class="lbl">Left</div></div>
+      <div class="stat-chip"><div class="val">${wlen}</div><div class="lbl">Letters</div></div>
+    </div>
+    ${g}<div class="feedback-box" id="wordle-fb"></div>${kb}
+    <button class="new-game-btn" onclick="startMode('wordle')" style="margin-top:0.5rem">New Word</button>
+  `;
+}
+function wkPress(k){
+  if(gameState.finished)return;
+  if(k==='⌫') gameState.currentGuess=gameState.currentGuess.slice(0,-1);
+  else if(k==='↵'){submitWordle();return;}
+  else if(gameState.currentGuess.length<gameState.word.length) gameState.currentGuess+=k;
+  renderWordle();
+}
+document.addEventListener('keydown',e=>{
+  if(currentMode!=='wordle'||gameState.finished)return;
+  if(e.key==='Backspace')wkPress('⌫');
+  else if(e.key==='Enter')wkPress('↵');
+  else if(/^[a-zA-Z]$/.test(e.key))wkPress(e.key.toUpperCase());
+});
+function submitWordle(){
+  const {currentGuess,word,guesses,maxGuesses,target}=gameState;
+  if(currentGuess.length!==word.length){showFB('wordle-fb','error',`Need ${word.length} letters!`);return;}
+  const res=Array(word.length).fill('absent'),tA=word.split(''),gA=currentGuess.split('');
+  gA.forEach((l,i)=>{if(l===tA[i]){res[i]='correct-pos';tA[i]=null;gA[i]=null;}});
+  gA.forEach((l,i)=>{if(!l)return;const fi=tA.findIndex(t=>t===l);if(fi>=0){res[i]='wrong-pos';tA[fi]=null;}});
+  currentGuess.split('').forEach((l,i)=>{
+    const p=gameState.keyStates[l];
+    if(res[i]==='correct-pos')gameState.keyStates[l]='c-correct';
+    else if(res[i]==='wrong-pos'&&p!=='c-correct')gameState.keyStates[l]='c-present';
+    else if(!p)gameState.keyStates[l]='c-absent';
+  });
+  gameState.guesses.push({word:currentGuess,result:res});
+  gameState.currentGuess='';
+  const won=res.every(r=>r==='correct-pos');
+  if(won){gameState.finished=true;highlightCountry(target.id,'correct');renderWordle();setTimeout(()=>showResult(true,'Correct!',`${target.name} in ${guesses.length+1} guess${guesses.length>0?'es':''}!`),400);}
+  else if(gameState.guesses.length>=maxGuesses){gameState.finished=true;highlightCountry(target.id,'target');renderWordle();setTimeout(()=>showResult(false,'Out of guesses!',`It was ${target.name}`),400);}
+  else renderWordle();
+}
+
+// ============ UTILS ============
+function showFB(id,type,msg){
+  const el=document.getElementById(id); if(!el)return;
+  el.className='feedback-box '+type; el.textContent=msg; el.style.display='block';
+}
+function setupSugg(inputId,suggId){
+  const inp=document.getElementById(inputId), sugg=document.getElementById(suggId);
+  if(!inp||!sugg)return;
+  inp.addEventListener('input',()=>{
+    const v=inp.value.toLowerCase().trim();
+    if(v.length<2){sugg.style.display='none';return;}
+    const m=COUNTRIES.filter(c=>c.name.toLowerCase().startsWith(v)).slice(0,7);
+    if(!m.length){sugg.style.display='none';return;}
+    sugg.innerHTML=m.map(c=>`<div class="suggestion-item" onclick="selSugg('${inputId}','${suggId}','${c.name.replace(/'/g,"\\'")}')">
+      ${makeFlagSm(c.a2,c.flag)} ${c.name}</div>`).join('');
+    sugg.style.display='block';
+  });
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='Enter'){
+      sugg.style.display='none';
+      const s={'pop-input':submitPop,'hc-input':submitHC,'flag-input':submitFlag,'route-input':submitRoute};
+      if(s[inputId])s[inputId]();
+    }
+  });
+  document.addEventListener('click',e=>{
+    if(!inp.contains(e.target)&&!sugg.contains(e.target))sugg.style.display='none';
+  });
+}
+function selSugg(inputId,suggId,name){
+  document.getElementById(inputId).value=name;
+  document.getElementById(suggId).style.display='none';
+}
+</script>
+</body>
+</html>

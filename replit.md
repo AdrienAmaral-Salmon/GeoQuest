@@ -1,45 +1,59 @@
-# [Project name]
+# GeoQuest
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A world geography game with six play modes: Open Map, Direct Route, Population, Hot or Cold, Flag Quiz, and GeoWordle.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the API server (port 8080)
+- `pnpm --filter @workspace/geo-quest run dev` — run the game (port 26202, preview path `/`)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Required env: `SESSION_SECRET` (optional, no backend yet)
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- Game: single-file vanilla JS + SVG (no framework, served via Vite)
+- Map data: world-atlas@2 topojson via jsDelivr CDN
+- Map rendering: d3-geo@3 (Natural Earth projection)
+- API: Express 5 (stub, no routes yet)
+- DB: PostgreSQL + Drizzle ORM (schema empty, not used by game)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/geo-quest/index.html` — entire game (HTML + CSS + JS, self-contained)
+- `artifacts/api-server/src/` — Express server (currently a stub)
+- `lib/db/src/schema/` — Drizzle schema (empty)
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Game is a single self-contained HTML file served by Vite; no React, no backend calls
+- Map uses a single `<g id="map-group">` for all SVG layers so pan/zoom applies uniformly
+- Pan uses RAF throttling (`requestAnimationFrame`) for smooth 60fps transforms
+- TopoJSON world data is cached in `mapDataCache` to avoid re-fetching on mode switch
+- Flags use a 3-CDN fallback chain (flagcdn.com → flagpedia.net → hjnilsson GitHub) with emoji as final fallback
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+Six game modes:
+1. **Open Map** — click any country to see its flag, capital, and population
+2. **Direct Route** — guess which countries lie on the shortest path between two nations
+3. **Population** — identify a country from its population (10 attempts, hot/cold hints)
+4. **Hot or Cold** — find a mystery country; guesses color the map by geographic distance
+5. **Flag Quiz** — identify countries from their flag images
+6. **GeoWordle** — Wordle-style country name guessing
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+_Populate as you build._
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Do NOT add `index.html` to Vite's `root` — Vite serves it automatically as the entry point
+- Flag images may fail if CDN is blocked; emoji fallback always displays correctly
+- The map loads once per session; switching modes reuses cached topojson data
 
 ## Pointers
 
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- See `pnpm-workspace` skill for monorepo conventions
+- world-atlas CDN: `https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json`
