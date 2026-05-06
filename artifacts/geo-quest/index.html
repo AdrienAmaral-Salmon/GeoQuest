@@ -387,6 +387,28 @@ const FLAG_CDNS = [
   a2=>`https://raw.githubusercontent.com/hjnilsson/country-flags/master/png100px/${a2.toLowerCase()}.png`,
 ];
 
+// State/government flag overrides for countries where the civil flag
+// lacks a coat of arms or key emblem that makes it visually distinct
+const FLAG_OVERRIDES = {
+  PE:'https://upload.wikimedia.org/wikipedia/commons/thumb/d/df/Flag_of_Peru_%28state%29.svg/320px-Flag_of_Peru_%28state%29.svg.png',
+  EC:'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e8/Flag_of_Ecuador.svg/320px-Flag_of_Ecuador.svg.png',
+  BO:'https://upload.wikimedia.org/wikipedia/commons/thumb/4/48/Flag_of_Bolivia.svg/320px-Flag_of_Bolivia.svg.png',
+  VE:'https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Flag_of_Venezuela.svg/320px-Flag_of_Venezuela.svg.png',
+  GT:'https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/Flag_of_Guatemala.svg/320px-Flag_of_Guatemala.svg.png',
+  SV:'https://upload.wikimedia.org/wikipedia/commons/thumb/3/34/Flag_of_El_Salvador.svg/320px-Flag_of_El_Salvador.svg.png',
+  PY:'https://upload.wikimedia.org/wikipedia/commons/thumb/2/27/Flag_of_Paraguay.svg/320px-Flag_of_Paraguay.svg.png',
+  DO:'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Flag_of_the_Dominican_Republic.svg/320px-Flag_of_the_Dominican_Republic.svg.png',
+  HT:'https://upload.wikimedia.org/wikipedia/commons/thumb/5/56/Flag_of_Haiti.svg/320px-Flag_of_Haiti.svg.png',
+  CR:'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/Flag_of_Costa_Rica.svg/320px-Flag_of_Costa_Rica.svg.png',
+  NI:'https://upload.wikimedia.org/wikipedia/commons/thumb/1/19/Flag_of_Nicaragua.svg/320px-Flag_of_Nicaragua.svg.png',
+  MX:'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fc/Flag_of_Mexico.svg/320px-Flag_of_Mexico.svg.png',
+  HN:'https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Flag_of_Honduras.svg/320px-Flag_of_Honduras.svg.png',
+  ES:'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/Flag_of_Spain.svg/320px-Flag_of_Spain.svg.png',
+  BY:'https://upload.wikimedia.org/wikipedia/commons/thumb/8/85/Flag_of_Belarus.svg/320px-Flag_of_Belarus.svg.png',
+  SA:'https://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Flag_of_Saudi_Arabia.svg/320px-Flag_of_Saudi_Arabia.svg.png',
+  AF:'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5c/Flag_of_the_Taliban.svg/320px-Flag_of_the_Taliban.svg.png',
+};
+
 // Generic onerror handler string — tries next CDN, then emoji fallback
 function mkErrHandler(cdns, eid) {
   const escaped = JSON.stringify(cdns).replace(/'/g,"\\'");
@@ -396,9 +418,11 @@ function mkErrHandler(cdns, eid) {
 let _uid=0;
 function uid(){ return 'f'+(++_uid); }
 
-// Large flag image (flag quiz main display)
+// Large flag image (flag quiz main display) — uses state-flag override where available
 function makeFlagMain(a2, emoji){
-  const eid=uid(), cdns=FLAG_CDNS.map(f=>f(a2));
+  const eid=uid();
+  const override=FLAG_OVERRIDES[a2.toUpperCase()];
+  const cdns=override?[override,...FLAG_CDNS.map(f=>f(a2))]:FLAG_CDNS.map(f=>f(a2));
   return `<img id="flag-img-main" class="flag-img-main" src="${cdns[0]}" alt="flag"
     data-try="0" onerror="${mkErrHandler(cdns,eid).replace(/"/g,'&quot;')}">
     <div id="${eid}" class="flag-emoji-fallback" style="display:none">${emoji}</div>`;
@@ -545,12 +569,12 @@ async function loadMap(){
       cGroup.appendChild(p);
     });
 
-    // Country borders — clearly visible lines
+    // Country borders — bright enough to clearly see against navy country fill
     const borderP=mkSvg('path');
     borderP.setAttribute('d',path(borders));
     borderP.setAttribute('fill','none');
-    borderP.setAttribute('stroke','#1c3a55');   // lighter than fill so borders show
-    borderP.setAttribute('stroke-width','0.75');
+    borderP.setAttribute('stroke','#5a9fd4');
+    borderP.setAttribute('stroke-width','0.9');
     borderP.setAttribute('pointer-events','none');
     mapGroup.appendChild(borderP);
 
@@ -558,49 +582,59 @@ async function loadMap(){
     const sphereOut=mkSvg('path');
     sphereOut.setAttribute('d',path({type:'Sphere'}));
     sphereOut.setAttribute('fill','none');
-    sphereOut.setAttribute('stroke','#2a4f72');
-    sphereOut.setAttribute('stroke-width','0.8');
+    sphereOut.setAttribute('stroke','#4a85c0');
+    sphereOut.setAttribute('stroke-width','1');
     sphereOut.setAttribute('pointer-events','none');
     mapGroup.appendChild(sphereOut);
 
-    // Country name labels — rendered on top of everything, pointer-events:none
-    const lblGroup=mkSvg('g'); lblGroup.id='label-group';
-    lblGroup.setAttribute('pointer-events','none');
-    mapGroup.appendChild(lblGroup);
-    // Only label countries with a known ID and enough screen area
-    const MIN_AREA=120; // rough SVG-unit² threshold to skip tiny countries
+    // Country name labels — 4 zoom-level groups so small countries appear on zoom-in
+    // lbl-lvl0: large (bbox>5000)  shown k>=0.7
+    // lbl-lvl1: medium (bbox>800)  shown k>=1.4
+    // lbl-lvl2: small (bbox>80)    shown k>=2.8
+    // lbl-lvl3: tiny (bbox<=80)    shown k>=5
+    const lblGroups={};
+    ['lbl-lvl0','lbl-lvl1','lbl-lvl2','lbl-lvl3'].forEach(id=>{
+      const g=mkSvg('g'); g.id=id; g.setAttribute('pointer-events','none');
+      mapGroup.appendChild(g); lblGroups[id]=g;
+    });
+
+    function addLabel(gid,cx,cy,lbl,oid){
+      const halo=mkSvg('text');
+      halo.setAttribute('x',String(cx)); halo.setAttribute('y',String(cy));
+      halo.setAttribute('text-anchor','middle'); halo.setAttribute('dominant-baseline','middle');
+      halo.setAttribute('font-size','5.5'); halo.setAttribute('font-family','DM Sans,sans-serif');
+      halo.setAttribute('font-weight','700');
+      halo.setAttribute('stroke','#061020'); halo.setAttribute('stroke-width','2.8');
+      halo.setAttribute('stroke-linejoin','round'); halo.setAttribute('fill','none');
+      halo.textContent=lbl; lblGroups[gid].appendChild(halo);
+      const txt=mkSvg('text');
+      txt.setAttribute('x',String(cx)); txt.setAttribute('y',String(cy));
+      txt.setAttribute('text-anchor','middle'); txt.setAttribute('dominant-baseline','middle');
+      txt.setAttribute('font-size','5.5'); txt.setAttribute('font-family','DM Sans,sans-serif');
+      txt.setAttribute('font-weight','700'); txt.setAttribute('fill','#d8eeff');
+      if(oid) txt.setAttribute('data-lbl',oid);
+      txt.textContent=lbl; lblGroups[gid].appendChild(txt);
+    }
+
     countries.features.forEach(f=>{
       const numId=String(f.id).padStart(3,'0');
       const oid=NUM_MAP[numId]; if(!oid) return;
       const c=cById[oid]; if(!c) return;
       const centroid=proj(geoCentroid(f)); if(!centroid) return;
       const [cx,cy]=centroid;
-      // Skip if centroid projects outside viewbox (oceans / Antarctica edges)
-      if(cx<0||cx>960||cy<0||cy>500) return;
-      // Rough area check using bounding box of path
+      if(cx<-20||cx>980||cy<-20||cy>520) return;
       const pd=path(f); if(!pd) return;
       const bbox=getBBoxFromPath(pd);
-      if(bbox<MIN_AREA) return;
-      // Short display name (abbreviate very long names)
       const lbl=shortName(c.name);
-      // Shadow/halo effect: white stroke underneath dark text
-      const halo=mkSvg('text');
-      halo.setAttribute('x',String(cx)); halo.setAttribute('y',String(cy));
-      halo.setAttribute('text-anchor','middle'); halo.setAttribute('dominant-baseline','middle');
-      halo.setAttribute('font-size','5.5'); halo.setAttribute('font-family','DM Sans,sans-serif');
-      halo.setAttribute('font-weight','600');
-      halo.setAttribute('stroke','#0a1929'); halo.setAttribute('stroke-width','2.5');
-      halo.setAttribute('stroke-linejoin','round');
-      halo.setAttribute('fill','none');
-      halo.textContent=lbl; lblGroup.appendChild(halo);
-      const txt=mkSvg('text');
-      txt.setAttribute('x',String(cx)); txt.setAttribute('y',String(cy));
-      txt.setAttribute('text-anchor','middle'); txt.setAttribute('dominant-baseline','middle');
-      txt.setAttribute('font-size','5.5'); txt.setAttribute('font-family','DM Sans,sans-serif');
-      txt.setAttribute('font-weight','600'); txt.setAttribute('fill','#c8dff0');
-      txt.setAttribute('data-lbl',oid);
-      txt.textContent=lbl; lblGroup.appendChild(txt);
+      let gid;
+      if(bbox>5000) gid='lbl-lvl0';
+      else if(bbox>800) gid='lbl-lvl1';
+      else if(bbox>80) gid='lbl-lvl2';
+      else gid='lbl-lvl3';
+      addLabel(gid,cx,cy,lbl,oid);
     });
+    // Start with correct visibility for current zoom
+    applyTr();
 
     mapLoaded=true;
     document.getElementById('map-loading').style.display='none';
@@ -661,10 +695,17 @@ function scheduleApply(){
   rafId=requestAnimationFrame(()=>{ applyTr(); rafId=null; });
 }
 
-// FIX: single group transform — all map layers move together
+// Single group transform — all map layers move together; update label zoom groups
 function applyTr(){
   const g=document.getElementById('map-group'); if(!g)return;
   g.setAttribute('transform',`translate(${tr.x},${tr.y}) scale(${tr.k})`);
+  // Show/hide label groups based on current zoom level
+  const k=tr.k;
+  const lvls=[['lbl-lvl0',0.7],['lbl-lvl1',1.4],['lbl-lvl2',2.8],['lbl-lvl3',5]];
+  lvls.forEach(([id,minK])=>{
+    const el=document.getElementById(id);
+    if(el) el.style.display=k>=minK?'':'none';
+  });
 }
 
 function zoomMap(factor,evt){
@@ -788,31 +829,57 @@ function handleMapClick(id){
 }
 
 // ============ DIRECT ROUTE ============
-const ROUTES=[
-  {from:"IND",to:"IRQ",solution:["PAK","IRN"]},
-  {from:"USA",to:"BRA",solution:["MEX","GTM","HND","NIC","CRI","PAN","COL"]},
-  {from:"FRA",to:"TUR",solution:["ITA","GRC"]},
-  {from:"NOR",to:"EGY",solution:["DEU","AUT","ITA"]},
-  {from:"ARG",to:"VEN",solution:["BOL","BRA","COL"]},
-  {from:"JPN",to:"IND",solution:["CHN"]},
-  {from:"ESP",to:"EGY",solution:["ITA","GRC"]},
-  {from:"DEU",to:"IRN",solution:["AUT","TUR"]},
-  {from:"SWE",to:"IRN",solution:["FIN","RUS","AZE"]},
-  {from:"GBR",to:"CHN",solution:["FRA","DEU","POL","RUS","KAZ"]},
-];
+// BFS over land-neighbor graph; returns array of intermediate country IDs or null
+function bfsPath(fromId, toId){
+  if(fromId===toId) return [];
+  const prev=new Map([[fromId,null]]);
+  const queue=[fromId];
+  let found=false;
+  outer: while(queue.length){
+    const cur=queue.shift();
+    for(const nId of (cById[cur]?.neighbors||[])){
+      if(prev.has(nId)) continue;
+      prev.set(nId, cur);
+      if(nId===toId){ found=true; break outer; }
+      if(cById[nId]) queue.push(nId);
+    }
+  }
+  if(!found) return null;
+  // Trace back, collect only intermediates (not from or to)
+  const path=[];
+  let c=prev.get(toId);
+  while(c!==null && c!==fromId){ path.unshift(c); c=prev.get(c); }
+  return path;
+}
+
+function pickRoutePuzzle(){
+  // Continental countries only (must have at least one land neighbor)
+  const continental=COUNTRIES.filter(c=>c.neighbors.length>0);
+  for(let tries=0;tries<400;tries++){
+    const from=continental[Math.floor(Math.random()*continental.length)];
+    const to=continental[Math.floor(Math.random()*continental.length)];
+    if(from.id===to.id) continue;
+    const sol=bfsPath(from.id, to.id);
+    // Route is interesting if 2–6 intermediate countries
+    if(sol && sol.length>=2 && sol.length<=6) return {from:from.id,to:to.id,solution:sol};
+  }
+  // Fallback guaranteed puzzle
+  return {from:'FRA',to:'TUR',solution:bfsPath('FRA','TUR')};
+}
+
 function initRoute(){
-  const r=ROUTES[Math.floor(Math.random()*ROUTES.length)];
+  const r=pickRoutePuzzle();
   const fc=cById[r.from], tc=cById[r.to];
   gameState={from:r.from,to:r.to,solution:r.solution,named:[],finished:false};
   highlightCountry(r.from,'hint'); highlightCountry(r.to,'hint');
   document.getElementById('sidebar-body').innerHTML=`
-    <div class="instruction-box">Name countries connecting these two. Each guess shows if it's on the optimal route!</div>
+    <div class="instruction-box">Name the countries that form the shortest land route between these two. Each guess shows if it's on the optimal path!</div>
     <div class="route-endpoints">
       <div class="route-country">${makeFlagSm(fc.a2,fc.flag)} ${fc.name}</div>
       <div class="route-arrow">→</div>
       <div class="route-country">${makeFlagSm(tc.a2,tc.flag)} ${tc.name}</div>
     </div>
-    <div class="route-tip">Optimal path uses ${r.solution.length} countr${r.solution.length===1?'y':'ies'}: find them all!</div>
+    <div class="route-tip">Shortest land route uses ${r.solution.length} countr${r.solution.length===1?'y':'ies'}: find them all!</div>
     <div class="answer-input-wrap">
       <input class="answer-input" id="route-input" placeholder="Type a country..." autocomplete="off">
       <div class="suggestions" id="route-sugg"></div>
