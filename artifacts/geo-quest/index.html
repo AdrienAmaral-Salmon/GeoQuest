@@ -460,6 +460,8 @@ let mapDataCache=null;
 let mapLoaded=false, pendingHL=[];
 let currentMode=null, gameState={};
 let rafId=null;
+// Label data for zoom-responsive constant-screen-size positioning
+let labelEls=[], lastApplyK=-1;
 
 // ============ NUM MAP ============
 const NUM_MAP={
@@ -587,34 +589,12 @@ async function loadMap(){
     sphereOut.setAttribute('pointer-events','none');
     mapGroup.appendChild(sphereOut);
 
-    // Country name labels — 4 zoom-level groups so small countries appear on zoom-in
-    // lbl-lvl0: large (bbox>5000)  shown k>=0.7
-    // lbl-lvl1: medium (bbox>800)  shown k>=1.4
-    // lbl-lvl2: small (bbox>80)    shown k>=2.8
-    // lbl-lvl3: tiny (bbox<=80)    shown k>=5
-    const lblGroups={};
-    ['lbl-lvl0','lbl-lvl1','lbl-lvl2','lbl-lvl3'].forEach(id=>{
-      const g=mkSvg('g'); g.id=id; g.setAttribute('pointer-events','none');
-      mapGroup.appendChild(g); lblGroups[id]=g;
-    });
-
-    function addLabel(gid,cx,cy,lbl,oid){
-      const halo=mkSvg('text');
-      halo.setAttribute('x',String(cx)); halo.setAttribute('y',String(cy));
-      halo.setAttribute('text-anchor','middle'); halo.setAttribute('dominant-baseline','middle');
-      halo.setAttribute('font-size','5.5'); halo.setAttribute('font-family','DM Sans,sans-serif');
-      halo.setAttribute('font-weight','700');
-      halo.setAttribute('stroke','#061020'); halo.setAttribute('stroke-width','2.8');
-      halo.setAttribute('stroke-linejoin','round'); halo.setAttribute('fill','none');
-      halo.textContent=lbl; lblGroups[gid].appendChild(halo);
-      const txt=mkSvg('text');
-      txt.setAttribute('x',String(cx)); txt.setAttribute('y',String(cy));
-      txt.setAttribute('text-anchor','middle'); txt.setAttribute('dominant-baseline','middle');
-      txt.setAttribute('font-size','5.5'); txt.setAttribute('font-family','DM Sans,sans-serif');
-      txt.setAttribute('font-weight','700'); txt.setAttribute('fill','#d8eeff');
-      if(oid) txt.setAttribute('data-lbl',oid);
-      txt.textContent=lbl; lblGroups[gid].appendChild(txt);
-    }
+    // Country name labels — outside the scaled map-group so they stay constant
+    // screen size. Positions are updated in applyTr() as cx*k, cy*k.
+    // minK controls at which zoom level each label first becomes visible.
+    labelEls=[]; lastApplyK=-1;
+    const lo=mkSvg('g'); lo.id='label-outer'; lo.setAttribute('pointer-events','none');
+    svg.appendChild(lo); // append to SVG directly, NOT inside map-group
 
     countries.features.forEach(f=>{
       const numId=String(f.id).padStart(3,'0');
@@ -626,15 +606,24 @@ async function loadMap(){
       const pd=path(f); if(!pd) return;
       const bbox=getBBoxFromPath(pd);
       const lbl=shortName(c.name);
-      let gid;
-      if(bbox>5000) gid='lbl-lvl0';
-      else if(bbox>800) gid='lbl-lvl1';
-      else if(bbox>80) gid='lbl-lvl2';
-      else gid='lbl-lvl3';
-      addLabel(gid,cx,cy,lbl,oid);
+      // minK: zoom level at which this label first shows
+      const minK = bbox>5000?0.7 : bbox>800?1.2 : bbox>80?2.5 : 4.5;
+      // font-size 12 SVG units = ~10-12px screen (outside scaled group)
+      const halo=mkSvg('text');
+      halo.setAttribute('text-anchor','middle'); halo.setAttribute('dominant-baseline','middle');
+      halo.setAttribute('font-size','12'); halo.setAttribute('font-family','DM Sans,sans-serif');
+      halo.setAttribute('font-weight','700');
+      halo.setAttribute('stroke','#061020'); halo.setAttribute('stroke-width','3.5');
+      halo.setAttribute('stroke-linejoin','round'); halo.setAttribute('fill','none');
+      halo.textContent=lbl; lo.appendChild(halo);
+      const txt=mkSvg('text');
+      txt.setAttribute('text-anchor','middle'); txt.setAttribute('dominant-baseline','middle');
+      txt.setAttribute('font-size','12'); txt.setAttribute('font-family','DM Sans,sans-serif');
+      txt.setAttribute('font-weight','700'); txt.setAttribute('fill','#d8eeff');
+      if(oid) txt.setAttribute('data-lbl',oid);
+      txt.textContent=lbl; lo.appendChild(txt);
+      labelEls.push({halo,txt,cx,cy,minK});
     });
-    // Start with correct visibility for current zoom
-    applyTr();
 
     mapLoaded=true;
     document.getElementById('map-loading').style.display='none';
@@ -695,17 +684,27 @@ function scheduleApply(){
   rafId=requestAnimationFrame(()=>{ applyTr(); rafId=null; });
 }
 
-// Single group transform — all map layers move together; update label zoom groups
+// Single group transform — map layers move together.
+// Labels live OUTSIDE the scaled group so they stay constant screen size.
+// On pan: just translate the label-outer group (O(1)).
+// On zoom: recompute each label's SVG position to track country centroid (O(n)).
 function applyTr(){
   const g=document.getElementById('map-group'); if(!g)return;
   g.setAttribute('transform',`translate(${tr.x},${tr.y}) scale(${tr.k})`);
-  // Show/hide label groups based on current zoom level
-  const k=tr.k;
-  const lvls=[['lbl-lvl0',0.7],['lbl-lvl1',1.4],['lbl-lvl2',2.8],['lbl-lvl3',5]];
-  lvls.forEach(([id,minK])=>{
-    const el=document.getElementById(id);
-    if(el) el.style.display=k>=minK?'':'none';
-  });
+  const lo=document.getElementById('label-outer');
+  if(!lo) return;
+  lo.setAttribute('transform',`translate(${tr.x},${tr.y})`);
+  if(tr.k!==lastApplyK){
+    lastApplyK=tr.k;
+    const k=tr.k;
+    labelEls.forEach(({halo,txt,cx,cy,minK})=>{
+      const sx=String(cx*k), sy=String(cy*k);
+      halo.setAttribute('x',sx); halo.setAttribute('y',sy);
+      txt.setAttribute('x',sx); txt.setAttribute('y',sy);
+      const vis=k>=minK?'':'none';
+      halo.style.display=vis; txt.style.display=vis;
+    });
+  }
 }
 
 function zoomMap(factor,evt){
@@ -829,57 +828,77 @@ function handleMapClick(id){
 }
 
 // ============ DIRECT ROUTE ============
-// BFS over land-neighbor graph; returns array of intermediate country IDs or null
-function bfsPath(fromId, toId){
-  if(fromId===toId) return [];
-  const prev=new Map([[fromId,null]]);
+// BFS over land-neighbor graph — returns ALL shortest intermediate paths or null.
+// Phase 1: BFS to find minimum distance. Phase 2: DFS to collect every optimal path.
+function bfsAllPaths(fromId, toId){
+  if(fromId===toId) return [[]];
+  // Phase 1: distance map
+  const dist=new Map([[fromId,0]]);
   const queue=[fromId];
-  let found=false;
-  outer: while(queue.length){
+  let minDist=Infinity;
+  while(queue.length){
     const cur=queue.shift();
+    const d=dist.get(cur);
+    if(d>=minDist) continue;
     for(const nId of (cById[cur]?.neighbors||[])){
-      if(prev.has(nId)) continue;
-      prev.set(nId, cur);
-      if(nId===toId){ found=true; break outer; }
-      if(cById[nId]) queue.push(nId);
+      if(!dist.has(nId)){
+        dist.set(nId,d+1);
+        if(nId===toId){ minDist=d+1; }
+        else if(cById[nId]) queue.push(nId);
+      }
     }
   }
-  if(!found) return null;
-  // Trace back, collect only intermediates (not from or to)
-  const path=[];
-  let c=prev.get(toId);
-  while(c!==null && c!==fromId){ path.unshift(c); c=prev.get(c); }
-  return path;
+  if(!dist.has(toId)) return null;
+  // Phase 2: enumerate all shortest paths via forward DFS guided by dist
+  const paths=[];
+  const MAX_PATHS=12; // cap to avoid explosion on dense graphs
+  function dfs(cur,path){
+    if(paths.length>=MAX_PATHS) return;
+    if(cur===toId){ paths.push([...path]); return; }
+    const d=dist.get(cur);
+    for(const nId of (cById[cur]?.neighbors||[])){
+      if(dist.get(nId)===d+1){
+        path.push(nId); dfs(nId,path); path.pop();
+      }
+    }
+  }
+  dfs(fromId,[fromId]);
+  // Strip start + end, return only intermediate arrays
+  return paths.map(p=>p.slice(1,-1));
 }
 
 function pickRoutePuzzle(){
-  // Continental countries only (must have at least one land neighbor)
   const continental=COUNTRIES.filter(c=>c.neighbors.length>0);
   for(let tries=0;tries<400;tries++){
     const from=continental[Math.floor(Math.random()*continental.length)];
     const to=continental[Math.floor(Math.random()*continental.length)];
     if(from.id===to.id) continue;
-    const sol=bfsPath(from.id, to.id);
-    // Route is interesting if 2–6 intermediate countries
-    if(sol && sol.length>=2 && sol.length<=6) return {from:from.id,to:to.id,solution:sol};
+    const allPaths=bfsAllPaths(from.id,to.id);
+    // Interesting: 2–6 intermediates
+    if(allPaths && allPaths[0].length>=2 && allPaths[0].length<=6)
+      return {from:from.id,to:to.id,allPaths};
   }
-  // Fallback guaranteed puzzle
-  return {from:'FRA',to:'TUR',solution:bfsPath('FRA','TUR')};
+  const allPaths=bfsAllPaths('FRA','TUR');
+  return {from:'FRA',to:'TUR',allPaths};
 }
 
 function initRoute(){
   const r=pickRoutePuzzle();
   const fc=cById[r.from], tc=cById[r.to];
-  gameState={from:r.from,to:r.to,solution:r.solution,named:[],finished:false};
+  // solution = union of all intermediate countries across every shortest path
+  const solution=new Set(r.allPaths.flat());
+  const pathLen=r.allPaths[0].length;
+  const multi=r.allPaths.length>1;
+  gameState={from:r.from,to:r.to,allPaths:r.allPaths,solution,named:[],finished:false};
   highlightCountry(r.from,'hint'); highlightCountry(r.to,'hint');
   document.getElementById('sidebar-body').innerHTML=`
-    <div class="instruction-box">Name the countries that form the shortest land route between these two. Each guess shows if it's on the optimal path!</div>
+    <div class="instruction-box">Name the countries on the shortest <em>land</em> route between these two.${multi?' Multiple equally-short paths exist — any valid route counts!':''}</div>
     <div class="route-endpoints">
       <div class="route-country">${makeFlagSm(fc.a2,fc.flag)} ${fc.name}</div>
       <div class="route-arrow">→</div>
       <div class="route-country">${makeFlagSm(tc.a2,tc.flag)} ${tc.name}</div>
     </div>
-    <div class="route-tip">Shortest land route uses ${r.solution.length} countr${r.solution.length===1?'y':'ies'}: find them all!</div>
+    <div class="route-tip">Shortest land route: ${pathLen} countr${pathLen===1?'y':'ies'}${multi?` (${r.allPaths.length} valid paths)`:''}</div>
     <div class="answer-input-wrap">
       <input class="answer-input" id="route-input" placeholder="Type a country..." autocomplete="off">
       <div class="suggestions" id="route-sugg"></div>
@@ -899,15 +918,20 @@ function submitRoute(){
   if(!c){showFB('route-fb','error','Country not found.');inp.value='';return;}
   if(gameState.named.find(n=>n.id===c.id)){showFB('route-fb','error','Already named that one!');inp.value='';return;}
   if(c.id===gameState.from||c.id===gameState.to){showFB('route-fb','error','That is a start/end country!');inp.value='';return;}
-  const onRoute=gameState.solution.includes(c.id);
+  const onRoute=gameState.solution.has(c.id);
   gameState.named.push({id:c.id,onRoute});
   inp.value='';
   highlightCountry(c.id, onRoute?'on-route':'off-route');
-  showFB('route-fb', onRoute?'success':'error', onRoute?`✓ ${c.name} is on the route!`:`✗ ${c.name} is NOT on the optimal route.`);
+  showFB('route-fb', onRoute?'success':'error',
+    onRoute?`✓ ${c.name} is on a valid route!`:`✗ ${c.name} is NOT on any shortest land route.`);
   renderNamedList();
-  if(onRoute && gameState.solution.every(id=>gameState.named.find(n=>n.id===id))){
+  // Win when the player has completed at least one full shortest path
+  const namedOnRoute=new Set(gameState.named.filter(n=>n.onRoute).map(n=>n.id));
+  const pathDone=gameState.allPaths.some(p=>p.every(id=>namedOnRoute.has(id)));
+  if(pathDone){
     gameState.finished=true;
-    setTimeout(()=>showResult(true,'Route Complete!',`You found all ${gameState.solution.length} countries! (${gameState.named.length} total guesses)`),300);
+    const pathLen=gameState.allPaths[0].length;
+    setTimeout(()=>showResult(true,'Route Complete!',`You found a valid route (${pathLen} countries)! ${gameState.named.length} total guess${gameState.named.length>1?'es':''}.`),300);
   }
 }
 function renderNamedList(){
