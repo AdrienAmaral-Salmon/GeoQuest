@@ -49,6 +49,7 @@
   #map-svg.panning{cursor:grabbing;}
 
   .c-path{fill:#1e3a5f;stroke:#0a1929;stroke-width:0.4;cursor:pointer;}
+  #map-svg.no-borders .c-path{stroke:none!important;}
   .c-path:hover{fill:#2d5a9e;}
   .c-path.highlighted{fill:#a78bfa!important;}
   .c-path.selected{fill:var(--gold)!important;}
@@ -757,6 +758,7 @@ function highlightCountry(id,cls){
 function clearHighlights(){
   Object.values(cPaths).forEach(el=>{ el.setAttribute('class','c-path'); el.style.fill=''; });
   const b=document.getElementById('map-borders'); if(b) b.style.display='';
+  const svg=document.getElementById('map-svg'); if(svg) svg.classList.remove('no-borders');
 }
 function setCountryColor(id,color){ const el=cPaths[id]; if(el){ el.setAttribute('class','c-path'); el.style.fill=color; } }
 
@@ -896,6 +898,7 @@ function initRoute(){
   gameState={from:r.from,to:r.to,allPaths:r.allPaths,solution,named:[],finished:false};
   highlightCountry(r.from,'hint'); highlightCountry(r.to,'hint');
   const brd=document.getElementById('map-borders'); if(brd) brd.style.display='none';
+  const mapSvg=document.getElementById('map-svg'); if(mapSvg) mapSvg.classList.add('no-borders');
   document.getElementById('sidebar-body').innerHTML=`
     <div class="instruction-box">Name the countries on the shortest <em>land</em> route between these two.${multi?' Multiple equally-short paths exist — any valid route counts!':''}</div>
     <div class="route-endpoints">
@@ -1026,17 +1029,20 @@ function geoDist(id1,id2){
   const a=Math.sin(dLa/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dLo/2)**2;
   return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
 }
-function kmToColor(km){
-  // Continuous multi-stop interpolation — every distance gets a unique shade
+// km thresholds aligned to user's mile-based bands (1 mile ≈ 1.609 km):
+//   burning = neighbor | hot <1000mi(1609km) | warm <2000mi(3219km)
+//   moderate <3000mi(4828km) | cool <4000mi(6437km) | cold <5000mi(8047km) | freezing ≥5000mi
+function kmToColor(km, isNeighbor){
+  if(isNeighbor) return '#b91c1c'; // burning — distinct dark-red
   const stops=[
-    [0,    220, 38,  38],  // deep red   — burning (<300 km)
-    [600,  249, 115, 22],  // orange     — hot
-    [1500, 234, 179, 8],   // yellow     — warm
-    [3500, 34,  211, 238], // cyan       — cool
-    [7000, 59,  130, 246], // blue       — cold
-    [13000,29,  78,  216], // deep blue  — freezing
+    [0,    239, 68,  68],  // bright red  — hot       (<1000 mi)
+    [1609, 249, 115, 22],  // orange      — warm      (<2000 mi)
+    [3219, 234, 179, 8],   // yellow      — moderate  (<3000 mi)
+    [4828, 34,  211, 238], // cyan        — cool      (<4000 mi)
+    [6437, 59,  130, 246], // blue        — cold      (<5000 mi)
+    [8047, 29,  78,  216], // deep blue   — freezing  (≥5000 mi)
   ];
-  if(km<=stops[0][0]) return `rgb(${stops[0][1]},${stops[0][2]},${stops[0][3]})`;
+  if(km<=0) return `rgb(${stops[0][1]},${stops[0][2]},${stops[0][3]})`;
   const last=stops[stops.length-1];
   if(km>=last[0]) return `rgb(${last[1]},${last[2]},${last[3]})`;
   for(let i=1;i<stops.length;i++){
@@ -1080,9 +1086,12 @@ function submitHC(){
 function handleHCClick(id){
   if(currentMode!=='hotcold')return;
   const km=geoDist(id,gameState.target.id);
-  setCountryColor(id,kmToColor(km));
+  const isNeighbor=(cById[id]?.neighbors||[]).includes(gameState.target.id)
+                 ||(cById[gameState.target.id]?.neighbors||[]).includes(id);
+  setCountryColor(id,kmToColor(km,isNeighbor));
   const c=cById[id];
-  const w=km<300?'🔥🔥 Burning!':km<700?'🔥 Hot!':km<1500?'😐 Warm':km<4000?'❄ Cold':'🧊 Freezing!';
+  const miles=km/1.609;
+  const w=isNeighbor?'🔥🔥 Burning!':miles<1000?'🔥 Hot!':miles<2000?'🌡 Warm':miles<3000?'😐 Moderate':miles<4000?'💨 Cool':miles<5000?'❄ Cold':'🧊 Freezing!';
   const l=document.getElementById('hc-list');
   if(l) l.innerHTML+=`<div class="attempt-item"><span>${makeFlagSm(c.a2,c.flag)} ${c.name}</span><span>${w}</span></div>`;
 }
