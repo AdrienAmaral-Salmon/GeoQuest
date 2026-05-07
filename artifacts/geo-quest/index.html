@@ -573,6 +573,7 @@ async function loadMap(){
 
     // Country borders — bright enough to clearly see against navy country fill
     const borderP=mkSvg('path');
+    borderP.id='map-borders';
     borderP.setAttribute('d',path(borders));
     borderP.setAttribute('fill','none');
     borderP.setAttribute('stroke','#5a9fd4');
@@ -753,7 +754,10 @@ function highlightCountry(id,cls){
   if(!mapLoaded){ pendingHL.push([id,cls]); return; }
   const el=cPaths[id]; if(el){ el.setAttribute('class','c-path '+cls); el.style.fill=''; }
 }
-function clearHighlights(){ Object.values(cPaths).forEach(el=>{ el.setAttribute('class','c-path'); el.style.fill=''; }); }
+function clearHighlights(){
+  Object.values(cPaths).forEach(el=>{ el.setAttribute('class','c-path'); el.style.fill=''; });
+  const b=document.getElementById('map-borders'); if(b) b.style.display='';
+}
 function setCountryColor(id,color){ const el=cPaths[id]; if(el){ el.setAttribute('class','c-path'); el.style.fill=color; } }
 
 // ============ GAME CORE ============
@@ -891,6 +895,7 @@ function initRoute(){
   const multi=r.allPaths.length>1;
   gameState={from:r.from,to:r.to,allPaths:r.allPaths,solution,named:[],finished:false};
   highlightCountry(r.from,'hint'); highlightCountry(r.to,'hint');
+  const brd=document.getElementById('map-borders'); if(brd) brd.style.display='none';
   document.getElementById('sidebar-body').innerHTML=`
     <div class="instruction-box">Name the countries on the shortest <em>land</em> route between these two.${multi?' Multiple equally-short paths exist — any valid route counts!':''}</div>
     <div class="route-endpoints">
@@ -1022,10 +1027,25 @@ function geoDist(id1,id2){
   return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
 }
 function kmToColor(km){
-  const t=Math.min(1,km/12000);
-  if(t<0.06)return '#22c55e'; if(t<0.18)return '#ef4444';
-  if(t<0.35)return '#f97316'; if(t<0.55)return '#fbbf24';
-  if(t<0.75)return '#93c5fd'; return '#3b82f6';
+  // Continuous multi-stop interpolation — every distance gets a unique shade
+  const stops=[
+    [0,    220, 38,  38],  // deep red   — burning (<300 km)
+    [600,  249, 115, 22],  // orange     — hot
+    [1500, 234, 179, 8],   // yellow     — warm
+    [3500, 34,  211, 238], // cyan       — cool
+    [7000, 59,  130, 246], // blue       — cold
+    [13000,29,  78,  216], // deep blue  — freezing
+  ];
+  if(km<=stops[0][0]) return `rgb(${stops[0][1]},${stops[0][2]},${stops[0][3]})`;
+  const last=stops[stops.length-1];
+  if(km>=last[0]) return `rgb(${last[1]},${last[2]},${last[3]})`;
+  for(let i=1;i<stops.length;i++){
+    if(km<=stops[i][0]){
+      const [k0,r0,g0,b0]=stops[i-1],[k1,r1,g1,b1]=stops[i];
+      const t=(km-k0)/(k1-k0);
+      return `rgb(${Math.round(r0+(r1-r0)*t)},${Math.round(g0+(g1-g0)*t)},${Math.round(b0+(b1-b0)*t)})`;
+    }
+  }
 }
 function initHotCold(){
   const c=COUNTRIES[Math.floor(Math.random()*COUNTRIES.length)];
@@ -1199,8 +1219,9 @@ function setupSugg(inputId,suggId){
     if(v.length<2){sugg.style.display='none';return;}
     const m=COUNTRIES.filter(c=>c.name.toLowerCase().startsWith(v)).slice(0,7);
     if(!m.length){sugg.style.display='none';return;}
+    const showFlag=currentMode!=='flag';
     sugg.innerHTML=m.map(c=>`<div class="suggestion-item" onclick="selSugg('${inputId}','${suggId}','${c.name.replace(/'/g,"\\'")}')">
-      ${makeFlagSm(c.a2,c.flag)} ${c.name}</div>`).join('');
+      ${showFlag?makeFlagSm(c.a2,c.flag)+' ':''}${c.name}</div>`).join('');
     sugg.style.display='block';
   });
   inp.addEventListener('keydown',e=>{
