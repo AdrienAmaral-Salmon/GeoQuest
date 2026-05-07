@@ -49,7 +49,7 @@
   #map-svg.panning{cursor:grabbing;}
 
   .c-path{fill:#1e3a5f;stroke:#0a1929;stroke-width:0.4;cursor:pointer;}
-  #map-svg.no-borders .c-path{stroke:none!important;}
+  #map-svg.no-borders .c-path{stroke:#1e3a5f!important;stroke-width:1!important;}
   .c-path:hover{fill:#2d5a9e;}
   .c-path.highlighted{fill:#a78bfa!important;}
   .c-path.selected{fill:var(--gold)!important;}
@@ -162,11 +162,11 @@
     <p class="tagline">Six ways to master the world</p>
     <div class="modes-grid">
       <div class="mode-card" onclick="startMode('openmap')"><span class="icon">🗺️</span><h3>Open Map</h3><p>Explore the world. Click any country to reveal its flag, capital, and name.</p></div>
-      <div class="mode-card" onclick="startMode('route')"><span class="icon">🧭</span><h3>Direct Route</h3><p>Name the fewest countries connecting two distant nations.</p><span class="badge">Tricky</span></div>
-      <div class="mode-card" onclick="startMode('population')"><span class="icon">👥</span><h3>Population</h3><p>Guess the country from its population. 10 attempts.</p></div>
+      <div class="mode-card" onclick="startMode('route')"><span class="icon">🧭</span><h3>Direct Route</h3><p>Name the fewest countries connecting two distant nations.</p></div>
+      <div class="mode-card" onclick="startMode('population')"><span class="icon">👥</span><h3>Population</h3><p>Guess the country from its population. 10 attempts.</p><span class="badge">Tricky</span></div>
       <div class="mode-card" onclick="startMode('hotcold')"><span class="icon">🌡️</span><h3>Hot or Cold</h3><p>Find a mystery country. Guesses light up the map by distance.</p></div>
       <div class="mode-card" onclick="startMode('flag')"><span class="icon">🚩</span><h3>Flag Quiz</h3><p>Identify nations by their real flag image. Can you name them all?</p></div>
-      <div class="mode-card" onclick="startMode('wordle')"><span class="icon">📝</span><h3>GeoWordle</h3><p>Guess a country name letter by letter — Wordle style.</p><span class="badge">New</span></div>
+      <div class="mode-card" onclick="startMode('wordle')"><span class="icon">📝</span><h3>GeoWordle</h3><p>Guess a country name letter by letter — Wordle style.</p></div>
     </div>
   </div>
 </div>
@@ -724,7 +724,9 @@ function highlightCountry(id,cls){
 }
 function clearHighlights(){
   Object.values(cPaths).forEach(el=>{ el.setAttribute('class','c-path'); el.style.fill=''; el.style.stroke=''; el.style.strokeWidth=''; });
+  document.querySelectorAll('#countries-group path:not([data-id])').forEach(el=>{ el.style.stroke=''; el.style.strokeWidth=''; });
   const b=document.getElementById('map-borders'); if(b) b.style.display='';
+  const sv=document.getElementById('map-svg'); if(sv) sv.classList.remove('no-borders');
 }
 function setCountryColor(id,color){ const el=cPaths[id]; if(el){ el.setAttribute('class','c-path'); el.style.fill=color; } }
 
@@ -864,8 +866,11 @@ function initRoute(){
   gameState={from:r.from,to:r.to,allPaths:r.allPaths,solution,named:[],finished:false};
   highlightCountry(r.from,'hint'); highlightCountry(r.to,'hint');
   const brd=document.getElementById('map-borders'); if(brd) brd.style.display='none';
-  // Directly zero out strokes on every country path — most reliable cross-browser SVG override
-  Object.values(cPaths).forEach(el=>{ el.style.stroke='none'; el.style.strokeWidth='0'; });
+  // Match stroke to fill color — eliminates sub-pixel rendering seams between adjacent paths
+  const mapSvgEl=document.getElementById('map-svg'); if(mapSvgEl) mapSvgEl.classList.add('no-borders');
+  Object.values(cPaths).forEach(el=>{ el.style.stroke='#1e3a5f'; el.style.strokeWidth='1'; });
+  // Also cover unrecognised territory paths that aren't in cPaths
+  document.querySelectorAll('#countries-group path:not([data-id])').forEach(el=>{ el.style.stroke='#152638'; el.style.strokeWidth='1'; });
   document.getElementById('sidebar-body').innerHTML=`
     <div class="instruction-box">Name the countries on the shortest <em>land</em> route between these two.${multi?' Multiple equally-short paths exist — any valid route counts!':''}</div>
     <div class="route-endpoints">
